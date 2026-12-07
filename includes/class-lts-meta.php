@@ -69,10 +69,9 @@ class LTS_Meta
     {
         self::nonce();
         $contact = LTS_Repository::contact($post->ID);
-        echo '<p class="description">' . esc_html__('Kontakt, priser og FAQ arves av kommunene i fylket. Kommunen kan overstyre kontakt og pris. Huk av tjenestene fylket tilbyr.', 'lokale-tjenestesider') . '</p>';
+        echo '<p class="description">' . esc_html__('Kontakt og priser arves av kommunene i fylket. Kommunen kan overstyre kontakt og pris. FAQ ligger under hver tjeneste. Huk av tjenestene fylket tilbyr.', 'lokale-tjenestesider') . '</p>';
         self::contact_fields($contact, false);
         self::service_offer_fields($post, false);
-        self::faq_fields(LTS_Repository::faq($post->ID));
     }
 
     public static function box_kommune(WP_Post $post): void
@@ -141,9 +140,15 @@ class LTS_Meta
         update_post_meta($post_id, LTS_META_CONTACT, self::contact_from_post(false));
         update_post_meta($post_id, LTS_META_PRICES, self::prices_for($offered));
         update_post_meta($post_id, LTS_META_PRICE_NOTES, self::notes_for($offered));
-        update_post_meta($post_id, LTS_META_FAQ, self::faq_from_post());
+        update_post_meta($post_id, LTS_META_FAQ, self::faq_from_post($offered));
         if (isset($_POST['lts_blocks_present'])) {
             update_post_meta($post_id, LTS_META_BLOCKS, self::blocks_from_post($offered));
+        }
+        if (isset($_POST['lts_references_present'])) {
+            update_post_meta($post_id, LTS_META_REFERENCES, self::references_from_post($offered));
+        }
+        if (isset($_POST['lts_pg_lokasjon_present'])) {
+            update_post_meta($post_id, LTS_META_PG_LOKASJON, self::location_from_post());
         }
         self::limit_kommune_offers($post_id, $previous, $offered);
     }
@@ -169,6 +174,12 @@ class LTS_Meta
         update_post_meta($post_id, LTS_META_SERVICES, $offered);
         update_post_meta($post_id, LTS_META_PRICES, self::prices_for($offered));
         update_post_meta($post_id, LTS_META_PRICE_NOTES, self::notes_for($offered));
+        if (isset($_POST['lts_references_present'])) {
+            update_post_meta($post_id, LTS_META_REFERENCES, self::references_from_post($offered));
+        }
+        if (isset($_POST['lts_pg_lokasjon_present'])) {
+            update_post_meta($post_id, LTS_META_PG_LOKASJON, self::location_from_post());
+        }
         self::sync_kommune_sides($post_id, $offered);
     }
 
@@ -190,6 +201,9 @@ class LTS_Meta
         }
         if (isset($_POST['lts_people_present'])) {
             update_post_meta($post_id, LTS_META_PEOPLE, self::people_from_post());
+        }
+        if (isset($_POST['lts_pg_tjeneste_present'])) {
+            update_post_meta($post_id, LTS_META_PG_TJENESTE, self::project_service_from_post());
         }
         $excerpt = self::posted_text('lts_excerpt');
         if ($excerpt !== (string) get_post_field('post_excerpt', $post_id)) {
@@ -606,21 +620,84 @@ class LTS_Meta
     }
 
     /**
-     * @return array<int, array{question: string, answer: string}>
+     * @param string[] $offered
+     * @return array<string, array<int, array{question: string, answer: string}>>
      */
-    private static function faq_from_post(): array
+    private static function faq_from_post(array $offered): array
     {
-        $questions = isset($_POST['lts_faq_question']) ? (array) wp_unslash($_POST['lts_faq_question']) : array();
-        $answers = isset($_POST['lts_faq_answer']) ? (array) wp_unslash($_POST['lts_faq_answer']) : array();
-        $rows = array();
-        foreach ($questions as $index => $question) {
-            $rows[] = array(
-                'question' => (string) $question,
-                'answer' => isset($answers[$index]) ? (string) $answers[$index] : '',
-            );
+        $posted = isset($_POST['lts_faq']) && is_array($_POST['lts_faq']) ? wp_unslash($_POST['lts_faq']) : array();
+        $map = array();
+        foreach ($offered as $slug) {
+            if (!isset($posted[$slug]) || !is_array($posted[$slug])) {
+                continue;
+            }
+            $questions = isset($posted[$slug]['question']) ? (array) $posted[$slug]['question'] : array();
+            $answers = isset($posted[$slug]['answer']) ? (array) $posted[$slug]['answer'] : array();
+            $rows = array();
+            foreach ($questions as $index => $question) {
+                $rows[] = array(
+                    'question' => (string) $question,
+                    'answer' => isset($answers[$index]) ? (string) $answers[$index] : '',
+                );
+            }
+            $clean = LTS_Repository::sanitize_faq($rows);
+            if ($clean !== array()) {
+                $map[$slug] = $clean;
+            }
         }
 
-        return LTS_Repository::sanitize_faq($rows);
+        return $map;
+    }
+
+    /**
+     * @param string[] $offered
+     * @return array<string, array<int, int>>
+     */
+    private static function references_from_post(array $offered): array
+    {
+        $posted = isset($_POST['lts_reference_id']) && is_array($_POST['lts_reference_id']) ? wp_unslash($_POST['lts_reference_id']) : array();
+        $map = array();
+        foreach ($offered as $slug) {
+            if (!isset($posted[$slug]) || !is_array($posted[$slug])) {
+                continue;
+            }
+            $ids = array();
+            foreach ($posted[$slug] as $id) {
+                $id = absint($id);
+                $project = $id ? get_post($id) : null;
+                if ($project instanceof WP_Post && $project->post_type === 'featured_item') {
+                    $ids[] = $id;
+                }
+            }
+            $ids = array_values(array_unique($ids));
+            if ($ids !== array()) {
+                $map[$slug] = $ids;
+            }
+        }
+
+        return $map;
+    }
+
+    private static function location_from_post(): int
+    {
+        $id = isset($_POST['lts_pg_lokasjon']) ? absint($_POST['lts_pg_lokasjon']) : 0;
+        if ($id <= 0 || !taxonomy_exists('pg_lokasjon')) {
+            return 0;
+        }
+        $term = get_term($id, 'pg_lokasjon');
+
+        return $term instanceof WP_Term ? $id : 0;
+    }
+
+    private static function project_service_from_post(): int
+    {
+        $id = isset($_POST['lts_pg_tjeneste']) ? absint($_POST['lts_pg_tjeneste']) : 0;
+        if ($id <= 0 || !taxonomy_exists('pg_tjeneste')) {
+            return 0;
+        }
+        $term = get_term($id, 'pg_tjeneste');
+
+        return $term instanceof WP_Term ? $id : 0;
     }
 
     /**
@@ -897,35 +974,6 @@ class LTS_Meta
             'ID' => $existing->ID,
             'post_status' => $status,
         ));
-    }
-
-    /**
-     * @param array<int, array{question: string, answer: string}> $faq
-     */
-    private static function faq_fields(array $faq): void
-    {
-        echo '<h3>' . esc_html__('FAQ', 'lokale-tjenestesider') . '</h3>';
-        echo '<div id="lts-faq">';
-        if ($faq === array()) {
-            $faq[] = array('question' => '', 'answer' => '');
-        }
-        foreach ($faq as $row) {
-            self::faq_row($row['question'], $row['answer']);
-        }
-        echo '</div>';
-        echo '<p><button type="button" class="button" data-lts-add-faq>' . esc_html__('Legg til spørsmål', 'lokale-tjenestesider') . '</button></p>';
-        echo '<template id="lts-faq-template">';
-        self::faq_row('', '');
-        echo '</template>';
-    }
-
-    private static function faq_row(string $question, string $answer): void
-    {
-        echo '<div class="lts-faq-row">';
-        echo '<p><label>' . esc_html__('Spørsmål', 'lokale-tjenestesider') . '<br><input type="text" class="widefat" name="lts_faq_question[]" value="' . esc_attr($question) . '"></label></p>';
-        echo '<p><label>' . esc_html__('Svar', 'lokale-tjenestesider') . '<br><textarea class="widefat" rows="3" name="lts_faq_answer[]">' . esc_textarea($answer) . '</textarea></label></p>';
-        echo '<p><button type="button" class="button-link-delete" data-lts-remove-faq>' . esc_html__('Fjern', 'lokale-tjenestesider') . '</button></p>';
-        echo '</div>';
     }
 
     private static function nearby_field(int $post_id): void

@@ -167,7 +167,7 @@ class LTS_Templates
 
     public static function default_local(): string
     {
-        return "[lts_tjeneste_navn tag=\"h1\"]\n[lts_kommune_navn tag=\"h2\"]\n[lts_tjeneste_intro]\n[lts_lokal_tekst]\n[lts_pris]\n[lts_faq]\n[lts_kontakt]\n[lts_naerliggende]\n[lts_tjeneste_liste]";
+        return "[lts_tjeneste_navn tag=\"h1\"]\n[lts_kommune_navn tag=\"h2\"]\n[lts_tjeneste_intro]\n[lts_lokal_tekst]\n[lts_pris]\n[lts_faq]\n[lts_referanser]\n[lts_kontakt]\n[lts_naerliggende]\n[lts_tjeneste_liste]";
     }
 
     public static function register_assets(): void

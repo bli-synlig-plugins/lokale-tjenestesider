@@ -3,7 +3,7 @@
  * Plugin Name:       Lokale tjenestesider
  * Plugin URI:        https://kodekassa.no/plugins/lokale-tjenestesider
  * Description:       Lokale landingssider for tjenester og kommuner, med dynamiske URL-er, SEO og JSON-import.
- * Version:           1.0.9
+ * Version:           1.1.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Benjamin Pedersen
@@ -14,7 +14,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('LTS_VERSION', '1.0.9');
+define('LTS_VERSION', '1.1.0');
 define('LTS_FILE', __FILE__);
 define('LTS_DIR', plugin_dir_path(__FILE__));
 define('LTS_URL', plugin_dir_url(__FILE__));
@@ -42,6 +42,9 @@ define('LTS_META_SEO_TITLE', '_lts_seo_title');
 define('LTS_META_META_DESC', '_lts_meta_description');
 define('LTS_META_SERVICES', '_lts_services');
 define('LTS_META_PEOPLE', '_lts_people');
+define('LTS_META_REFERENCES', '_lts_references');
+define('LTS_META_PG_TJENESTE', '_lts_pg_tjeneste');
+define('LTS_META_PG_LOKASJON', '_lts_pg_lokasjon');
 define('LTS_META_PUBLIC_URL', '_lts_public_url');
 define('LTS_META_BASE', '_lts_base');
 define('LTS_META_GF', '_lts_gf_id');

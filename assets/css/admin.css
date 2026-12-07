@@ -684,6 +684,39 @@ body.lts-screen-editor #poststuff #post-body.columns-2 #postbox-container-2 {
     background: #fff;
 }
 
+.lts-faq-block,
+.lts-references {
+    margin-top: 16px;
+}
+
+.lts-faq-block h3,
+.lts-references-title {
+    margin: 0 0 4px;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.lts-reference-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin: 0 0 8px;
+}
+
+.lts-editor .lts-reference-row select {
+    width: auto;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.lts-reference-row .lts-btn {
+    flex: 0 0 auto;
+}
+
+.lts-reference-list + .lts-btn {
+    margin-top: 4px;
+}
+
 .lts-service {
     margin: 0 0 12px;
     padding: 16px;

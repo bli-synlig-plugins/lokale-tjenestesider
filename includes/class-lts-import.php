@@ -155,7 +155,7 @@ class LTS_Import
     {
         echo '<div class="lts-card lts-import">';
         echo '<h2>' . esc_html__('Struktur', 'lokale-tjenestesider') . '</h2>';
-        echo '<p class="lts-sub">' . esc_html__('Versjon er 1. Nøklene er slugs med små bokstaver, tall, bindestrek eller understrek. Postnummer er fire siffer. Tomme felt på kommunen arver fylket. nearby er andre kommuneslugs, ikke stedsnavn. Den utfylte oppskriften ligger i IMPORT.md i plugin-mappen. UX Builder-layout, bilder, overordnet sti og kontaktpersoner ligger ikke i fila.', 'lokale-tjenestesider') . '</p>';
+        echo '<p class="lts-sub">' . esc_html__('Versjon er 1. Nøklene er slugs med små bokstaver, tall, bindestrek eller understrek. Postnummer er fire siffer. Tomme felt på kommunen arver fylket. nearby er andre kommuneslugs, ikke stedsnavn. Den utfylte oppskriften ligger i IMPORT.md i plugin-mappen. FAQ er et objekt med tjenesteslug. En gammel liste godtas fortsatt. UX Builder-layout, bilder, overordnet sti, kontaktpersoner og referanseprosjekter ligger ikke i fila.', 'lokale-tjenestesider') . '</p>';
         echo '<pre class="lts-json-sample">' . esc_html(self::structure_example()) . '</pre>';
         echo '</div>';
     }
@@ -188,9 +188,11 @@ class LTS_Import
       },
       "price": { "spyling": 6000 },
       "price_note": { "spyling": "Pris fra." },
-      "faq": [
-        { "question": "Dekker dere hele fylket?", "answer": "Ja." }
-      ],
+      "faq": {
+        "spyling": [
+          { "question": "Dekker dere hele fylket?", "answer": "Ja." }
+        ]
+      },
       "municipalities": {
         "bergen": {
           "title": "Bergen",
@@ -376,17 +378,24 @@ JSON;
     }
 
     /**
-     * @return array<int, array{question: string, answer: string}>
+     * @return array<string, array<int, array{question: string, answer: string}>>
      */
     private static function export_faq(int $post_id): array
     {
         $faq = array();
-        foreach (LTS_Repository::faq($post_id) as $item) {
-            $faq[] = array(
-                'question' => $item['question'],
-                'answer' => $item['answer'],
-            );
+        foreach (LTS_Repository::faq_map($post_id) as $slug => $rows) {
+            $items = array();
+            foreach ($rows as $item) {
+                $items[] = array(
+                    'question' => $item['question'],
+                    'answer' => $item['answer'],
+                );
+            }
+            if ($items !== array()) {
+                $faq[$slug] = $items;
+            }
         }
+        ksort($faq);
 
         return $faq;
     }
@@ -753,6 +762,7 @@ JSON;
         foreach ($normalized['counties'] as $slug => $county) {
             self::known_prices($county['prices'], 'counties.' . $slug . '.price', $known_services, $errors);
             self::known_notes($county['notes'], 'counties.' . $slug . '.price_note', $known_services, $errors);
+            self::known_faq($county['faq'], 'counties.' . $slug . '.faq', $known_services, $errors);
         }
         foreach ($normalized['municipalities'] as $slug => $city) {
             self::known_prices($city['prices'], 'counties.' . $city['county'] . '.municipalities.' . $slug . '.price', $known_services, $errors);
@@ -853,7 +863,7 @@ JSON;
             if (is_array($county['notes'])) {
                 update_post_meta($result['id'], LTS_META_PRICE_NOTES, self::clean_notes($county['notes']));
             }
-            update_post_meta($result['id'], LTS_META_FAQ, LTS_Repository::sanitize_faq($county['faq']));
+            update_post_meta($result['id'], LTS_META_FAQ, LTS_Repository::sanitize_faq_value($county['faq']));
             $county_ids[$slug] = $result['id'];
         }
         foreach ($normalized['municipalities'] as $slug => $city) {
@@ -1160,7 +1170,7 @@ JSON;
             'contact' => LTS_Repository::sanitize_contact($county['contact']),
             'prices' => self::price_map($county['prices']),
             'price_notes' => self::note_map(self::notes_for_snapshot($county['notes'], LTS_FYLKE, $slug)),
-            'faq' => LTS_Repository::sanitize_faq($county['faq']),
+            'faq' => LTS_Repository::sanitize_faq_value($county['faq']),
         );
     }
 
@@ -1179,7 +1189,7 @@ JSON;
             'contact' => LTS_Repository::contact($post->ID),
             'prices' => self::price_map(LTS_Repository::prices($post->ID)),
             'price_notes' => self::note_map(LTS_Repository::price_notes($post->ID)),
-            'faq' => LTS_Repository::faq($post->ID),
+            'faq' => LTS_Repository::faq_stored($post->ID),
         );
     }
 
@@ -1580,9 +1590,11 @@ JSON;
     }
 
     /**
+     * A list is the old county-wide FAQ. An object is FAQ per service slug.
+     *
      * @param mixed $raw
      * @param array<int, array{path: string, message: string}> $errors
-     * @return array<int, array{question: string, answer: string}>
+     * @return array<int, array{question: string, answer: string}>|array<string, array<int, array{question: string, answer: string}>>
      */
     private static function faq_block($raw, string $path, array &$errors): array
     {
@@ -1590,9 +1602,41 @@ JSON;
             return array();
         }
         if (!is_array($raw)) {
-            $errors[] = self::err($path, __('FAQ må være en liste.', 'lokale-tjenestesider'));
+            $errors[] = self::err($path, __('FAQ må være en liste eller et objekt med tjenesteslug.', 'lokale-tjenestesider'));
             return array();
         }
+        if (!self::is_assoc($raw)) {
+            return self::faq_rows($raw, $path, $errors);
+        }
+
+        $map = array();
+        foreach ($raw as $slug => $rows) {
+            $slug = (string) $slug;
+            $item_path = $path . '.' . $slug;
+            if (!LTS_Repository::is_slug($slug)) {
+                $errors[] = self::err($item_path, __('Ugyldig tjenesteslug.', 'lokale-tjenestesider'));
+                continue;
+            }
+            if (!is_array($rows)) {
+                $errors[] = self::err($item_path, __('FAQ for tjenesten må være en liste.', 'lokale-tjenestesider'));
+                continue;
+            }
+            $clean = self::faq_rows($rows, $item_path, $errors);
+            if ($clean !== array()) {
+                $map[$slug] = $clean;
+            }
+        }
+
+        return $map;
+    }
+
+    /**
+     * @param array<mixed> $raw
+     * @param array<int, array{path: string, message: string}> $errors
+     * @return array<int, array{question: string, answer: string}>
+     */
+    private static function faq_rows(array $raw, string $path, array &$errors): array
+    {
         $rows = array();
         foreach ($raw as $index => $row) {
             if (!is_array($row) || !isset($row['question'], $row['answer']) || !is_string($row['question']) || !is_string($row['answer'])) {
@@ -1610,6 +1654,28 @@ JSON;
         }
 
         return $rows;
+    }
+
+    /**
+     * @param array<mixed> $faq
+     * @param array<string, bool> $known
+     * @param array<int, array{path: string, message: string}> $errors
+     */
+    private static function known_faq(array $faq, string $path, array $known, array &$errors): void
+    {
+        if (!self::is_assoc($faq)) {
+            return;
+        }
+        foreach (array_keys($faq) as $slug) {
+            $in_file = isset($known[$slug]) && $known[$slug] === true;
+            if (!$in_file && !LTS_Repository::by_slug(LTS_TJENESTE, (string) $slug)) {
+                $errors[] = self::err($path . '.' . $slug, sprintf(
+                    /* translators: %s: service slug */
+                    __('Ukjent tjeneste «%s».', 'lokale-tjenestesider'),
+                    $slug
+                ));
+            }
+        }
     }
 
     /**

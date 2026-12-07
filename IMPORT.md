@@ -10,7 +10,9 @@ Filen har `"version": 1`. Nøklene er slugs: små bokstaver, tall, bindestrek el
 
 `nearby` er en liste med andre kommuneslugs fra samme fil, for eksempel `["sarpsborg", "hvaler"]`. Tettsteder som Gressvik, Askim og Skjærhalden hører hjemme i `description`, ikke i `nearby`. En slug med mellomrom eller stor bokstav blir avvist.
 
-`postnummer` er fire siffer. Layout, bilder, overordnet sti og skjema-ID ligger ikke i fila.
+`faq` ligger på fylket og er et objekt med tjenesteslug. En gammel liste uten slug godtas fortsatt og gjelder alle tjenester til fylket lagres på nytt.
+
+`postnummer` er fire siffer. Layout, bilder, overordnet sti, skjema-ID, kontaktpersoner og referanseprosjekter ligger ikke i fila.
 
 ```json
 {
@@ -31,9 +33,11 @@ Filen har `"version": 1`. Nøklene er slugs: små bokstaver, tall, bindestrek el
       },
       "price": { "spyling": 3000 },
       "price_note": { "spyling": "Fra kr 3 000." },
-      "faq": [
-        { "question": "Dekker dere hele fylket?", "answer": "Ja." }
-      ],
+      "faq": {
+        "spyling": [
+          { "question": "Dekker dere hele fylket?", "answer": "Ja." }
+        ]
+      },
       "municipalities": {
         "fredrikstad": {
           "title": "Fredrikstad",

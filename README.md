@@ -2,7 +2,7 @@
 
 Lokale landingssider for tjenester og kommuner. Fylke, kommune, tjeneste og lokal side er egne innholdstyper. Med overordnet sti `tjenester` blir adressene `/tjenester/spyling/` og `/tjenester/spyling/fredrikstad/`. Uten sti er de `/spyling/` og `/spyling/fredrikstad/`.
 
-**Versjon:** 1.0.0  
+**Versjon:** 1.1.0  
 **Forfatter:** Benjamin Pedersen  
 **Dokumentasjon:** [kodekassa.no/plugins/lokale-tjenestesider](https://kodekassa.no/plugins/lokale-tjenestesider)
 
@@ -20,7 +20,7 @@ Lokale landingssider for tjenester og kommuner. Fylke, kommune, tjeneste og loka
 
 ## Innhold
 
-- **Fylke:** kontakt, priser per tjeneste og FAQ. FAQ vises på kommunesidene.
+- **Fylke:** kontakt, priser per tjeneste og FAQ per tjeneste. Kommunene har ikke egen FAQ.
 - **Kommune:** beskrivelse, fylke, nærliggende kommuner, og overstyring av kontakt og pris. Tomme felt arver fylket.
 - **Tjeneste:** ingress, brødtekst, fremhevet bilde og valgfri overordnet sti. Hub-siden er `/{sti}/{slug}/` når stien er satt, ellers `/{slug}/`.
 - **Lokal side:** én tjeneste og én kommune, med SEO-tittel, meta description og lokal tekst. URL-en finnes bare når siden er publisert.
@@ -37,7 +37,9 @@ Elementene ligger i kategorien **Tjenestesider**.
 
 På kommune og lokal side: Kommunenavn, Kommuneintro, Tjenesteliste, Nærliggende kommuner, Kontaktboks.
 
-På tjeneste og lokal side: Tjenestenavn, Tjenesteintro, Kommuneliste, Lokal tekst, Pris, FAQ.
+På tjeneste og lokal side: Tjenestenavn, Tjenesteintro, Kommuneliste, Lokal tekst, Pris, FAQ, Referanser.
+
+Referanser hentes fra Prosjektgalleri. Tjenesten kobles til tjenestetermen, og fylke og kommune til lokasjon. Valgte prosjekter kommer først. En fylt liste på kommunen erstatter fylkets liste. Deretter fylles det på fra kommune og tjeneste, fylke og tjeneste, tjeneste alene, kommunens lokasjon og fylkets lokasjon.
 
 Samme kommuneelement leser kommunen direkte på en kommunepost, og via relasjonen på en lokal side. Tom layout bruker et standardoppsett av kortkodene. Lagrer du innhold på én side, gjelder det bare den siden.
 

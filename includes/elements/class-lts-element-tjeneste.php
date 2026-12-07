@@ -15,6 +15,7 @@ class LTS_Element_Tjeneste
         add_shortcode('lts_lokal_tekst', array(__CLASS__, 'local_text'));
         add_shortcode('lts_pris', array(__CLASS__, 'price'));
         add_shortcode('lts_faq', array(__CLASS__, 'faq'));
+        add_shortcode('lts_referanser', array(__CLASS__, 'references'));
     }
 
     public static function register_builder(): void
@@ -26,6 +27,7 @@ class LTS_Element_Tjeneste
         self::add('lts_lokal_tekst', __('Lokal tekst', 'lokale-tjenestesider'), LTS_Elements::text_options('div'));
         self::add('lts_pris', __('Pris', 'lokale-tjenestesider'), self::price_options());
         self::add('lts_faq', __('FAQ', 'lokale-tjenestesider'), self::faq_options());
+        self::add('lts_referanser', __('Referanseprosjekter', 'lokale-tjenestesider'), self::reference_options());
     }
 
     /**
@@ -305,6 +307,78 @@ class LTS_Element_Tjeneste
                 '' => __('Av', 'lokale-tjenestesider'),
                 'true' => __('På', 'lokale-tjenestesider'),
             ),
+        );
+
+        return $options;
+    }
+
+    /**
+     * @param mixed $atts
+     */
+    public static function references($atts): string
+    {
+        $parsed = LTS_Elements::parse(array(
+            'heading' => '',
+            'color' => '',
+            'class' => '',
+            'id' => '',
+            'stil' => 'rutenett',
+            'kolonner' => '3',
+            'antall' => '3',
+        ), $atts);
+        $context = LTS_Context::get();
+        $tjeneste = ($context && isset($context['tjeneste']) && $context['tjeneste'] instanceof WP_Post) ? $context['tjeneste'] : null;
+        $kommune = ($context && isset($context['kommune']) && $context['kommune'] instanceof WP_Post) ? $context['kommune'] : null;
+        if (!$tjeneste instanceof WP_Post || !post_type_exists('featured_item') || !shortcode_exists('prosjekt_galleri')) {
+            return LTS_Elements::wrap('div', $parsed, 'lts-referanser', LTS_Elements::placeholder(__('Referanseprosjekter', 'lokale-tjenestesider')));
+        }
+
+        $limit = max(1, min(12, (int) $parsed['antall']));
+        $ids = LTS_Repository::reference_project_ids($tjeneste, $kommune, $limit);
+        if ($ids === array()) {
+            return LTS_Elements::wrap('div', $parsed, 'lts-referanser', LTS_Elements::placeholder(__('Referanseprosjekter', 'lokale-tjenestesider')));
+        }
+
+        $stil = (string) $parsed['stil'] === 'liste' ? 'liste' : 'rutenett';
+        $kolonner = in_array((string) $parsed['kolonner'], array('2', '3', '4'), true) ? (string) $parsed['kolonner'] : '3';
+        $shortcode = '[prosjekt_galleri ids="' . implode(',', array_map('intval', $ids)) . '" antall="' . $limit . '" stil="' . $stil . '" kolonner="' . $kolonner . '" frontend_filter="nei"]';
+
+        return LTS_Elements::wrap('div', $parsed, 'lts-referanser', LTS_Elements::heading_html($parsed) . do_shortcode($shortcode));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function reference_options(): array
+    {
+        $options = LTS_Elements::box_options();
+        $options['stil'] = array(
+            'type' => 'select',
+            'heading' => __('Stil', 'lokale-tjenestesider'),
+            'default' => 'rutenett',
+            'options' => array(
+                'rutenett' => __('Rutenett', 'lokale-tjenestesider'),
+                'liste' => __('Liste', 'lokale-tjenestesider'),
+            ),
+        );
+        $options['kolonner'] = array(
+            'type' => 'select',
+            'heading' => __('Kolonner', 'lokale-tjenestesider'),
+            'default' => '3',
+            'conditions' => 'stil == "rutenett"',
+            'options' => array(
+                '2' => '2',
+                '3' => '3',
+                '4' => '4',
+            ),
+        );
+        $options['antall'] = array(
+            'type' => 'slider',
+            'heading' => __('Antall', 'lokale-tjenestesider'),
+            'default' => 3,
+            'min' => 1,
+            'max' => 12,
+            'step' => 1,
         );
 
         return $options;

@@ -203,6 +203,62 @@ class LTS_Repository
         return $faq;
     }
 
+    /**
+     * A flat list from before FAQ was stored per service.
+     *
+     * @param array<mixed> $stored
+     */
+    public static function is_legacy_faq(array $stored): bool
+    {
+        if ($stored === array()) {
+            return false;
+        }
+        $first = reset($stored);
+
+        return is_array($first) && (isset($first['question']) || isset($first['answer']));
+    }
+
+    /**
+     * @param mixed $raw
+     * @return array<int, array{question: string, answer: string}>|array<string, array<int, array{question: string, answer: string}>>
+     */
+    public static function sanitize_faq_value($raw): array
+    {
+        if (!is_array($raw)) {
+            return array();
+        }
+        if (self::is_legacy_faq($raw)) {
+            return self::sanitize_faq($raw);
+        }
+
+        return self::sanitize_faq_map($raw);
+    }
+
+    /**
+     * @param mixed $raw
+     * @return array<string, array<int, array{question: string, answer: string}>>
+     */
+    public static function sanitize_faq_map($raw): array
+    {
+        if (!is_array($raw) || self::is_legacy_faq($raw)) {
+            return array();
+        }
+
+        $map = array();
+        foreach ($raw as $slug => $rows) {
+            $slug = (string) $slug;
+            if (!self::is_slug($slug) || !is_array($rows)) {
+                continue;
+            }
+            $clean = self::sanitize_faq($rows);
+            if ($clean !== array()) {
+                $map[$slug] = $clean;
+            }
+        }
+
+        return $map;
+    }
+
     public static function price_string(float $amount): string
     {
         if (abs($amount - round($amount)) < 0.001) {
@@ -566,13 +622,70 @@ class LTS_Repository
     }
 
     /**
+     * Flat county FAQ from before questions were stored per service.
+     *
      * @return array<int, array{question: string, answer: string}>
      */
     public static function faq(int $fylke_id): array
     {
         $stored = get_post_meta($fylke_id, LTS_META_FAQ, true);
+        if (!is_array($stored) || !self::is_legacy_faq($stored)) {
+            return array();
+        }
 
-        return self::sanitize_faq(is_array($stored) ? $stored : array());
+        return self::sanitize_faq($stored);
+    }
+
+    /**
+     * Stored shape: a legacy list, or a map of service slug to rows.
+     *
+     * @return array<int, array{question: string, answer: string}>|array<string, array<int, array{question: string, answer: string}>>
+     */
+    public static function faq_stored(int $fylke_id): array
+    {
+        $stored = get_post_meta($fylke_id, LTS_META_FAQ, true);
+
+        return self::sanitize_faq_value(is_array($stored) ? $stored : array());
+    }
+
+    /**
+     * Legacy lists are shown on every offered service until the county is saved again.
+     *
+     * @return array<string, array<int, array{question: string, answer: string}>>
+     */
+    public static function faq_map(int $fylke_id): array
+    {
+        $stored = get_post_meta($fylke_id, LTS_META_FAQ, true);
+        if (!is_array($stored)) {
+            return array();
+        }
+        if (self::is_legacy_faq($stored)) {
+            $rows = self::sanitize_faq($stored);
+            $map = array();
+            if ($rows === array()) {
+                return array();
+            }
+            foreach (self::offered_slugs($fylke_id) as $slug) {
+                $map[$slug] = $rows;
+            }
+
+            return $map;
+        }
+
+        return self::sanitize_faq_map($stored);
+    }
+
+    /**
+     * @return array<int, array{question: string, answer: string}>
+     */
+    public static function faq_for(int $fylke_id, string $service_slug): array
+    {
+        if (!self::is_slug($service_slug)) {
+            return array();
+        }
+        $map = self::faq_map($fylke_id);
+
+        return isset($map[$service_slug]) ? $map[$service_slug] : array();
     }
 
     public static function description(int $post_id): string
@@ -733,6 +846,405 @@ class LTS_Repository
         }
 
         return $fields;
+    }
+
+    /**
+     * @return array<string, array<int, int>>
+     */
+    public static function reference_map(int $post_id): array
+    {
+        $stored = get_post_meta($post_id, LTS_META_REFERENCES, true);
+        if (!is_array($stored)) {
+            return array();
+        }
+
+        $map = array();
+        foreach ($stored as $slug => $ids) {
+            $slug = (string) $slug;
+            if (!self::is_slug($slug) || !is_array($ids)) {
+                continue;
+            }
+            $clean = array();
+            foreach ($ids as $id) {
+                $id = (int) $id;
+                if ($id > 0) {
+                    $clean[] = $id;
+                }
+            }
+            $clean = array_values(array_unique($clean));
+            if ($clean !== array()) {
+                $map[$slug] = $clean;
+            }
+        }
+
+        return $map;
+    }
+
+    /**
+     * @return int[]
+     */
+    public static function reference_list(int $post_id, string $slug): array
+    {
+        if (!self::is_slug($slug)) {
+            return array();
+        }
+        $map = self::reference_map($post_id);
+
+        return isset($map[$slug]) ? $map[$slug] : array();
+    }
+
+    public static function project_service_term(?WP_Post $tjeneste): int
+    {
+        if (!$tjeneste instanceof WP_Post || !taxonomy_exists('pg_tjeneste')) {
+            return 0;
+        }
+        $stored = (int) get_post_meta($tjeneste->ID, LTS_META_PG_TJENESTE, true);
+        if (self::term_ok($stored, 'pg_tjeneste')) {
+            return $stored;
+        }
+
+        return self::match_term('pg_tjeneste', $tjeneste->post_name, get_the_title($tjeneste), 0, false);
+    }
+
+    public static function project_location_term(?WP_Post $post): int
+    {
+        if (!$post instanceof WP_Post || !taxonomy_exists('pg_lokasjon')) {
+            return 0;
+        }
+        $stored = (int) get_post_meta($post->ID, LTS_META_PG_LOKASJON, true);
+        if (self::term_ok($stored, 'pg_lokasjon')) {
+            return $stored;
+        }
+
+        $parent = 0;
+        $parents_only = $post->post_type === LTS_FYLKE;
+        if ($post->post_type === LTS_KOMMUNE) {
+            $fylke = self::fylke_for_kommune($post);
+            if ($fylke instanceof WP_Post) {
+                $parent = self::project_location_term($fylke);
+            }
+        }
+        $matched = self::match_term('pg_lokasjon', $post->post_name, get_the_title($post), $parent, $parents_only);
+        if ($matched > 0 || $parent <= 0) {
+            return $matched;
+        }
+
+        return self::match_term('pg_lokasjon', $post->post_name, get_the_title($post), 0, false);
+    }
+
+    /**
+     * Chosen projects, then service matches, then location-only matches.
+     *
+     * @return int[]
+     */
+    public static function reference_project_ids(?WP_Post $tjeneste, ?WP_Post $kommune, int $limit): array
+    {
+        $limit = max(1, min(48, $limit));
+        if (!$tjeneste instanceof WP_Post || !post_type_exists('featured_item')) {
+            return array();
+        }
+
+        $fylke = self::fylke_for_kommune($kommune);
+        $slug = $tjeneste->post_name;
+        $override = false;
+        $pins = array();
+        if ($kommune instanceof WP_Post && self::is_slug($slug)) {
+            $local = self::reference_list($kommune->ID, $slug);
+            if ($local !== array()) {
+                $override = true;
+                $pins = $local;
+            }
+        }
+        if (!$override && $fylke instanceof WP_Post && self::is_slug($slug)) {
+            $pins = self::reference_list($fylke->ID, $slug);
+        }
+
+        $ids = array();
+        foreach ($pins as $id) {
+            if (!self::is_published_project($id) || in_array($id, $ids, true)) {
+                continue;
+            }
+            $ids[] = $id;
+            if (count($ids) >= $limit) {
+                return $ids;
+            }
+        }
+
+        $kommune_term = $kommune instanceof WP_Post ? self::project_location_term($kommune) : 0;
+        $fylke_term = $fylke instanceof WP_Post ? self::project_location_term($fylke) : 0;
+        if ($fylke_term <= 0 && $kommune_term > 0) {
+            $term = get_term($kommune_term, 'pg_lokasjon');
+            if ($term instanceof WP_Term && (int) $term->parent > 0) {
+                $fylke_term = (int) $term->parent;
+            }
+        }
+        $fylke_ids = $fylke_term > 0 ? self::location_tree_ids($fylke_term) : array();
+        $service_term = self::project_service_term($tjeneste);
+        if ($service_term > 0) {
+            $pool = self::project_ids_for_terms('pg_tjeneste', array($service_term), $ids, 200, true);
+            $buckets = array(
+                'kommune' => array(),
+                'fylke' => array(),
+                'tjeneste' => array(),
+            );
+            foreach ($pool as $project_id) {
+                $locations = self::project_location_ids($project_id);
+                if ($kommune_term > 0 && in_array($kommune_term, $locations, true)) {
+                    $buckets['kommune'][] = $project_id;
+                } elseif ($fylke_ids !== array() && array_intersect($locations, $fylke_ids) !== array()) {
+                    $buckets['fylke'][] = $project_id;
+                } else {
+                    $buckets['tjeneste'][] = $project_id;
+                }
+            }
+            foreach (array('kommune', 'fylke', 'tjeneste') as $bucket) {
+                $ids = self::append_project_ids($ids, $buckets[$bucket], $limit);
+                if (count($ids) >= $limit) {
+                    return $ids;
+                }
+            }
+        }
+
+        if ($kommune_term > 0) {
+            $ids = self::append_project_ids($ids, self::project_ids_for_terms('pg_lokasjon', array($kommune_term), $ids, $limit, false), $limit);
+            if (count($ids) >= $limit) {
+                return $ids;
+            }
+        }
+        if ($fylke_term > 0) {
+            $ids = self::append_project_ids($ids, self::project_ids_for_terms('pg_lokasjon', array($fylke_term), $ids, $limit, true), $limit);
+        }
+
+        return $ids;
+    }
+
+    /**
+     * @param int[] $exclude
+     * @param int[] $term_ids
+     * @return int[]
+     */
+    private static function project_ids_for_terms(string $taxonomy, array $term_ids, array $exclude, int $limit, bool $include_children): array
+    {
+        $term_ids = array_values(array_filter(array_map('intval', $term_ids)));
+        if ($term_ids === array() || $limit <= 0 || !taxonomy_exists($taxonomy) || !post_type_exists('featured_item')) {
+            return array();
+        }
+
+        $args = array(
+            'post_type' => 'featured_item',
+            'post_status' => 'publish',
+            'posts_per_page' => $limit,
+            'orderby' => 'date',
+            'order' => 'DESC',
+            'fields' => 'ids',
+            'suppress_filters' => true,
+            'tax_query' => array(
+                array(
+                    'taxonomy' => $taxonomy,
+                    'field' => 'term_id',
+                    'terms' => $term_ids,
+                    'include_children' => $include_children,
+                ),
+            ),
+        );
+        if ($exclude !== array()) {
+            $args['post__not_in'] = array_values(array_map('intval', $exclude));
+        }
+        $posts = get_posts($args);
+        if (!is_array($posts)) {
+            return array();
+        }
+
+        $ids = array();
+        foreach ($posts as $id) {
+            $id = (int) $id;
+            if ($id > 0) {
+                $ids[] = $id;
+            }
+        }
+
+        return $ids;
+    }
+
+    /**
+     * @return int[]
+     */
+    private static function project_location_ids(int $project_id): array
+    {
+        if ($project_id <= 0 || !taxonomy_exists('pg_lokasjon')) {
+            return array();
+        }
+        $terms = wp_get_object_terms($project_id, 'pg_lokasjon', array('fields' => 'ids'));
+        if (!is_array($terms)) {
+            return array();
+        }
+
+        return array_map('intval', $terms);
+    }
+
+    /**
+     * @param int[] $ids
+     * @param int[] $more
+     * @return int[]
+     */
+    private static function append_project_ids(array $ids, array $more, int $limit): array
+    {
+        foreach ($more as $id) {
+            $id = (int) $id;
+            if ($id <= 0 || in_array($id, $ids, true)) {
+                continue;
+            }
+            $ids[] = $id;
+            if (count($ids) >= $limit) {
+                break;
+            }
+        }
+
+        return $ids;
+    }
+
+    private static function term_ok(int $term_id, string $taxonomy): bool
+    {
+        if ($term_id <= 0 || !taxonomy_exists($taxonomy)) {
+            return false;
+        }
+        $term = get_term($term_id, $taxonomy);
+
+        return $term instanceof WP_Term;
+    }
+
+    private static function match_term(string $taxonomy, string $slug, string $name, int $parent, bool $parents_only): int
+    {
+        if (!taxonomy_exists($taxonomy)) {
+            return 0;
+        }
+        $terms = get_terms(array(
+            'taxonomy' => $taxonomy,
+            'hide_empty' => false,
+        ));
+        if (is_wp_error($terms) || !is_array($terms)) {
+            return 0;
+        }
+
+        $slug = sanitize_title($slug);
+        $name_key = function_exists('mb_strtolower') ? mb_strtolower(trim($name)) : strtolower(trim($name));
+        $name_hit = 0;
+        $candidates = array();
+        foreach ($terms as $term) {
+            if (!$term instanceof WP_Term) {
+                continue;
+            }
+            if ($parents_only && (int) $term->parent !== 0) {
+                continue;
+            }
+            if ($parent > 0 && (int) $term->parent !== $parent) {
+                continue;
+            }
+            $candidates[] = $term;
+            if ($slug !== '' && $term->slug === $slug) {
+                return (int) $term->term_id;
+            }
+            $term_name = function_exists('mb_strtolower') ? mb_strtolower($term->name) : strtolower($term->name);
+            if ($name_key !== '' && $term_name === $name_key && $name_hit === 0) {
+                $name_hit = (int) $term->term_id;
+            }
+        }
+        if ($name_hit > 0) {
+            return $name_hit;
+        }
+        if (!$parents_only && $parent <= 0) {
+            return 0;
+        }
+
+        return self::near_term($candidates, $name_key, $slug);
+    }
+
+    /**
+     * One clearly closest name. Several close names stay unmatched.
+     *
+     * @param WP_Term[] $candidates
+     */
+    private static function near_term(array $candidates, string $name, string $slug): int
+    {
+        $needles = array();
+        if ($name !== '') {
+            $needles[] = $name;
+        }
+        if ($slug !== '' && $slug !== $name) {
+            $needles[] = $slug;
+        }
+        $long_enough = false;
+        foreach ($needles as $needle) {
+            $length = function_exists('mb_strlen') ? mb_strlen($needle) : strlen($needle);
+            if ($length >= 6) {
+                $long_enough = true;
+            }
+        }
+        if (!$long_enough) {
+            return 0;
+        }
+
+        $best_id = 0;
+        $best = 0.0;
+        $second = 0.0;
+        foreach ($candidates as $term) {
+            $score = 0.0;
+            $labels = array(
+                function_exists('mb_strtolower') ? mb_strtolower($term->name) : strtolower($term->name),
+                (string) $term->slug,
+            );
+            foreach ($needles as $needle) {
+                foreach ($labels as $label) {
+                    if ($label === '') {
+                        continue;
+                    }
+                    $percent = 0.0;
+                    similar_text($needle, $label, $percent);
+                    if ($percent > $score) {
+                        $score = $percent;
+                    }
+                }
+            }
+            if ($score > $best) {
+                $second = $best;
+                $best = $score;
+                $best_id = (int) $term->term_id;
+            } elseif ($score > $second) {
+                $second = $score;
+            }
+        }
+        if ($best < 90 || ($best - $second) < 8) {
+            return 0;
+        }
+
+        return $best_id;
+    }
+
+    /**
+     * @return int[]
+     */
+    private static function location_tree_ids(int $term_id): array
+    {
+        if ($term_id <= 0) {
+            return array();
+        }
+        $ids = array($term_id);
+        $children = get_term_children($term_id, 'pg_lokasjon');
+        if (is_wp_error($children)) {
+            return $ids;
+        }
+        foreach ($children as $child) {
+            $ids[] = (int) $child;
+        }
+
+        return array_values(array_unique($ids));
+    }
+
+    private static function is_published_project(int $id): bool
+    {
+        $post = get_post($id);
+
+        return $post instanceof WP_Post && $post->post_type === 'featured_item' && $post->post_status === 'publish';
     }
 
     /**
@@ -1136,7 +1648,7 @@ class LTS_Repository
             'contact' => self::merge_contact($county_contact, $city_contact),
             'price' => self::price_for($kommune, $fylke, $service_slug),
             'price_note' => self::price_note_for($kommune, $fylke, $service_slug),
-            'faq' => $fylke instanceof WP_Post ? self::faq($fylke->ID) : array(),
+            'faq' => ($fylke instanceof WP_Post && $service_slug !== '') ? self::faq_for($fylke->ID, $service_slug) : array(),
             'local_text' => $text,
             'seo' => self::seo($tjeneste, $kommune, $side, $text),
         );

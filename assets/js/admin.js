@@ -20,21 +20,21 @@
             return;
         }
 
-        var list = document.getElementById('lts-faq');
-        if (!list) {
-            return;
-        }
-
         var add = target.closest('[data-lts-add-faq]');
         if (add) {
+            var block = add.closest('.lts-faq-block');
+            var list = block ? block.querySelector('.lts-faq-list') : null;
             var template = document.getElementById('lts-faq-template');
-            if (template && template.content) {
-                list.appendChild(template.content.cloneNode(true));
-                var added = list.lastElementChild;
+            var slug = block ? block.getAttribute('data-slug') || '' : '';
+            if (list && template && template.content && slug) {
+                var fragment = template.content.cloneNode(true);
+                var added = fragment.querySelector('.lts-faq-row');
                 if (added) {
+                    nameFaqRow(added, slug);
+                    list.appendChild(added);
                     setFaqOpen(added, true);
                     syncFaqRow(added);
-                    var question = added.querySelector('[name="lts_faq_question[]"]');
+                    var question = added.querySelector('[data-lts-faq-field="question"]');
                     if (question) {
                         question.focus();
                     }
@@ -44,26 +44,37 @@
             return;
         }
 
-        if (target.closest('[data-lts-faq-open]')) {
-            eachFaqRow(list, function (row) {
-                setFaqOpen(row, true);
-            });
+        var openAll = target.closest('[data-lts-faq-open]');
+        if (openAll) {
+            var openBlock = openAll.closest('.lts-faq-block');
+            var openList = openBlock ? openBlock.querySelector('.lts-faq-list') : null;
+            if (openList) {
+                eachFaqRow(openList, function (row) {
+                    setFaqOpen(row, true);
+                });
+            }
             return;
         }
 
-        if (target.closest('[data-lts-faq-close]')) {
-            eachFaqRow(list, function (row) {
-                setFaqOpen(row, false);
-            });
+        var closeAll = target.closest('[data-lts-faq-close]');
+        if (closeAll) {
+            var closeBlock = closeAll.closest('.lts-faq-block');
+            var closeList = closeBlock ? closeBlock.querySelector('.lts-faq-list') : null;
+            if (closeList) {
+                eachFaqRow(closeList, function (row) {
+                    setFaqOpen(row, false);
+                });
+            }
             return;
         }
 
         var up = target.closest('[data-lts-faq-up]');
         if (up) {
             var upRow = up.closest('.lts-faq-row');
-            if (upRow && upRow.previousElementSibling) {
-                list.insertBefore(upRow, upRow.previousElementSibling);
-                renumberFaq(list);
+            var upList = upRow ? upRow.closest('.lts-faq-list') : null;
+            if (upRow && upList && upRow.previousElementSibling) {
+                upList.insertBefore(upRow, upRow.previousElementSibling);
+                renumberFaq(upList);
             }
             return;
         }
@@ -71,9 +82,10 @@
         var down = target.closest('[data-lts-faq-down]');
         if (down) {
             var downRow = down.closest('.lts-faq-row');
-            if (downRow && downRow.nextElementSibling) {
-                list.insertBefore(downRow.nextElementSibling, downRow);
-                renumberFaq(list);
+            var downList = downRow ? downRow.closest('.lts-faq-list') : null;
+            if (downRow && downList && downRow.nextElementSibling) {
+                downList.insertBefore(downRow.nextElementSibling, downRow);
+                renumberFaq(downList);
             }
             return;
         }
@@ -81,9 +93,12 @@
         var remove = target.closest('[data-lts-remove-faq]');
         if (remove) {
             var row = remove.closest('.lts-faq-row');
+            var removeList = row ? row.closest('.lts-faq-list') : null;
             if (row) {
                 row.remove();
-                renumberFaq(list);
+                if (removeList) {
+                    renumberFaq(removeList);
+                }
             }
             return;
         }
@@ -146,10 +161,21 @@
         }
     }
 
+    function nameFaqRow(row, slug) {
+        var question = row.querySelector('[data-lts-faq-field="question"]');
+        var answer = row.querySelector('[data-lts-faq-field="answer"]');
+        if (question) {
+            question.name = 'lts_faq[' + slug + '][question][]';
+        }
+        if (answer) {
+            answer.name = 'lts_faq[' + slug + '][answer][]';
+        }
+    }
+
     function syncFaqRow(row) {
-        var list = row.closest('#lts-faq');
-        var question = row.querySelector('[name="lts_faq_question[]"]');
-        var answer = row.querySelector('[name="lts_faq_answer[]"]');
+        var list = row.closest('.lts-faq-list');
+        var question = row.querySelector('[data-lts-faq-field="question"]');
+        var answer = row.querySelector('[data-lts-faq-field="answer"]');
         var title = row.querySelector('[data-lts-faq-title]');
         var preview = row.querySelector('[data-lts-faq-preview]');
         var count = row.querySelector('[data-lts-faq-count]');
