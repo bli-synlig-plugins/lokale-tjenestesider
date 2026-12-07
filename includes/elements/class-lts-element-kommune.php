@@ -689,7 +689,14 @@ class LTS_Element_Kommune
         }
 
         if ($filter['mode'] === 'med') {
-            return ' show_filters="true" filter_1_source="employee:' . $field . '"';
+            $source = 'employee:' . $field;
+            $attrs = ' show_filters="true" filter_1_source="' . $source . '"';
+            if ($filter['value'] !== '') {
+                $key = str_replace('-', '_', sanitize_key(str_replace(':', '-', $source)));
+                $attrs .= ' filter_1_default_' . $key . '="' . $filter['value'] . '"';
+            }
+
+            return $attrs;
         }
         if ($filter['value'] === '') {
             return '';

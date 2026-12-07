@@ -19,10 +19,7 @@ class LTS_Plugin
 
         add_filter('plugin_action_links_' . plugin_basename(LTS_FILE), array(__CLASS__, 'action_links'));
         add_filter('plugin_row_meta', array(__CLASS__, 'row_meta'), 10, 2);
-
-        if (!self::has_flatsome()) {
-            add_action('admin_notices', array(__CLASS__, 'flatsome_notice'));
-        }
+        add_action('admin_notices', array(__CLASS__, 'flatsome_notice'));
     }
 
     public static function activate(): void
@@ -41,10 +38,18 @@ class LTS_Plugin
 
     public static function has_flatsome(): bool
     {
-        return function_exists('add_ux_builder_shortcode')
+        if (
+            function_exists('add_ux_builder_shortcode')
             || function_exists('flatsome_option')
             || class_exists('Flatsome_Default', false)
-            || defined('FLATSOME_VERSION');
+            || defined('FLATSOME_VERSION')
+        ) {
+            return true;
+        }
+
+        $theme = wp_get_theme();
+
+        return $theme->get_template() === 'flatsome';
     }
 
     /**
@@ -77,7 +82,7 @@ class LTS_Plugin
 
     public static function flatsome_notice(): void
     {
-        if (!current_user_can('activate_plugins')) {
+        if (self::has_flatsome() || !current_user_can('activate_plugins')) {
             return;
         }
 

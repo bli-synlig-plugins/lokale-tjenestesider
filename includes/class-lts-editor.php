@@ -11,6 +11,7 @@ class LTS_Editor
         add_action('edit_form_after_title', array(__CLASS__, 'render'));
         add_action('admin_enqueue_scripts', array(__CLASS__, 'assets'));
         add_action('wp_ajax_lts_save_editor', array(__CLASS__, 'ajax_save'));
+        add_action('wp_ajax_lts_search_projects', array(__CLASS__, 'ajax_search_projects'));
         add_filter('admin_body_class', array(__CLASS__, 'body_class'));
     }
 
@@ -402,7 +403,7 @@ class LTS_Editor
             echo '<option value="' . esc_attr($value) . '" ' . selected($mode, $value, false) . '>' . esc_html($label) . '</option>';
         }
         echo '</select>';
-        echo '<span class="lts-h">' . esc_html__('Uten filtrering viser alle kontaktpersoner i fylket. Basert på filter viser bare den valgte oppføringen.', 'lokale-tjenestesider') . '</span></label>';
+        echo '<span class="lts-h">' . esc_html__('Uten filtrering viser alle kontaktpersoner i fylket. Basert på filter viser bare den valgte oppføringen. Alle med filter viser listen med filter, og kan forhåndsmerke en oppføring.', 'lokale-tjenestesider') . '</span></label>';
 
         echo '<div id="lts-people-fields"' . ($mode === 'uten' ? ' hidden' : '') . '>';
         echo '<label class="lts-field" for="lts-people-field"><span>' . esc_html__('Type', 'lokale-tjenestesider') . '</span>';
@@ -412,7 +413,7 @@ class LTS_Editor
         }
         echo '</select></label>';
 
-        echo '<div id="lts-people-entry"' . ($mode === 'basert' ? '' : ' hidden') . '>';
+        echo '<div id="lts-people-entry"' . ($mode === 'uten' ? ' hidden' : '') . '>';
         echo '<label class="lts-field" for="lts-people-value"><span>' . esc_html__('Oppføring', 'lokale-tjenestesider') . '</span>';
         echo '<select id="lts-people-value" name="lts_people_value">';
         echo '<option value="">' . esc_html__('Velg oppføring', 'lokale-tjenestesider') . '</option>';
@@ -512,7 +513,6 @@ class LTS_Editor
             echo '<p class="lts-sub">' . esc_html__('Prosjektgalleri er ikke aktivt, så referanseprosjekter kan ikke velges.', 'lokale-tjenestesider') . '</p>';
         }
 
-        $projects = $gallery ? self::posts('featured_item') : array();
         echo '<div id="lts-services" data-kommune="' . ($kommune ? '1' : '0') . '">';
         if ($services === array()) {
             if ($kommune && $fylke_id <= 0) {
@@ -552,7 +552,7 @@ class LTS_Editor
                         $extra['meta'] = (string) get_post_meta($side->ID, LTS_META_META_DESC, true);
                     }
                 }
-                self::service_row($service, $on, $price, $kommune, $extra, $projects);
+                self::service_row($service, $on, $price, $kommune, $extra);
             }
         }
         echo '</div>';
@@ -566,16 +566,15 @@ class LTS_Editor
         }
         if ($gallery) {
             echo '<template id="lts-reference-template">';
-            self::reference_row($projects, 0, '');
+            self::reference_row(array('id' => 0, 'title' => '', 'subtitle' => ''), '');
             echo '</template>';
         }
     }
 
     /**
      * @param array{description: string, seo: string, meta: string, layout: string, note: string, faq: array<int, array{question: string, answer: string}>, references: array<int, int>, gallery: bool} $extra
-     * @param WP_Post[] $projects
      */
-    private static function service_row(WP_Post $service, bool $on, string $price, bool $kommune, array $extra, array $projects = array()): void
+    private static function service_row(WP_Post $service, bool $on, string $price, bool $kommune, array $extra): void
     {
         $slug = $service->post_name;
         $title = get_the_title($service);
@@ -609,7 +608,7 @@ class LTS_Editor
             self::service_faq($slug, $extra['faq']);
         }
         if (!empty($extra['gallery'])) {
-            self::service_references($slug, $extra['references'], $projects, $kommune);
+            self::service_references($slug, self::project_items($extra['references']), $kommune);
         }
         if ($kommune) {
             echo '<label class="lts-field"><span>' . esc_html__('Lokal tekst', 'lokale-tjenestesider') . '</span>';
@@ -722,10 +721,9 @@ class LTS_Editor
     }
 
     /**
-     * @param int[] $selected
-     * @param WP_Post[] $projects
+     * @param array<int, array{id: int, title: string, subtitle: string}> $selected
      */
-    private static function service_references(string $slug, array $selected, array $projects, bool $kommune): void
+    private static function service_references(string $slug, array $selected, bool $kommune): void
     {
         echo '<div class="lts-references" data-slug="' . esc_attr($slug) . '">';
         echo '<p class="lts-references-title">' . esc_html__('Referanseprosjekter', 'lokale-tjenestesider') . '</p>';
@@ -734,31 +732,48 @@ class LTS_Editor
             : __('Vises først på kommunene i fylket, med mindre kommunen har egen liste. Rekkefølgen er prioriteten.', 'lokale-tjenestesider')
         ) . '</p>';
         echo '<div class="lts-reference-list">';
-        foreach ($selected as $id) {
-            self::reference_row($projects, (int) $id, $slug);
+        foreach ($selected as $project) {
+            self::reference_row($project, $slug);
         }
         echo '</div>';
-        echo '<button type="button" class="lts-btn" data-lts-add-reference>' . esc_html__('Legg til prosjekt', 'lokale-tjenestesider') . '</button>';
+        echo '<label class="lts-field"><span>' . esc_html__('Søk etter prosjekt', 'lokale-tjenestesider') . '</span>';
+        echo '<input type="search" data-lts-reference-search placeholder="' . esc_attr__('Søk etter tittel…', 'lokale-tjenestesider') . '" autocomplete="off">';
+        echo '<span class="lts-h" data-lts-reference-hint>' . esc_html__('Skriv minst 2 tegn, eller velg fra listen.', 'lokale-tjenestesider') . '</span></label>';
+        echo '<div class="lts-reference-results" data-lts-reference-results hidden></div>';
         echo '</div>';
     }
 
     /**
-     * @param WP_Post[] $projects
+     * @param array{id: int, title: string, subtitle: string} $project
      */
-    private static function reference_row(array $projects, int $selected, string $slug): void
+    private static function reference_row(array $project, string $slug): void
     {
+        $id = isset($project['id']) ? (int) $project['id'] : 0;
+        $title = isset($project['title']) ? (string) $project['title'] : '';
+        $subtitle = isset($project['subtitle']) ? (string) $project['subtitle'] : '';
         $name = $slug !== '' ? ' name="lts_reference_id[' . esc_attr($slug) . '][]"' : '';
-        echo '<div class="lts-reference-row">';
-        echo '<select data-lts-reference' . $name . '>';
-        echo '<option value="0">' . esc_html__('Velg prosjekt', 'lokale-tjenestesider') . '</option>';
-        foreach ($projects as $project) {
-            echo '<option value="' . esc_attr((string) $project->ID) . '" ' . selected($selected, $project->ID, false) . '>' . esc_html(get_the_title($project)) . '</option>';
-        }
-        echo '</select>';
-        echo '<button type="button" class="lts-btn" data-lts-reference-up>' . esc_html__('Opp', 'lokale-tjenestesider') . '</button>';
-        echo '<button type="button" class="lts-btn" data-lts-reference-down>' . esc_html__('Ned', 'lokale-tjenestesider') . '</button>';
+        echo '<div class="lts-reference-row" data-id="' . esc_attr((string) $id) . '">';
+        echo '<input type="hidden" data-lts-reference' . $name . ' value="' . esc_attr((string) $id) . '">';
+        echo '<div class="lts-reference-meta">';
+        echo '<strong class="lts-reference-title">' . esc_html($title) . '</strong>';
+        echo '<span class="lts-reference-sub"' . ($subtitle === '' ? ' hidden' : '') . '>' . esc_html($subtitle) . '</span>';
+        echo '</div>';
+        echo '<div class="lts-reference-actions">';
+        echo '<button type="button" class="lts-reference-icon" data-lts-reference-up aria-label="' . esc_attr__('Opp', 'lokale-tjenestesider') . '">' . self::lucide_arrow('up') . '</button>';
+        echo '<button type="button" class="lts-reference-icon" data-lts-reference-down aria-label="' . esc_attr__('Ned', 'lokale-tjenestesider') . '">' . self::lucide_arrow('down') . '</button>';
         echo '<button type="button" class="lts-btn" data-lts-remove-reference>' . esc_html__('Fjern', 'lokale-tjenestesider') . '</button>';
         echo '</div>';
+        echo '</div>';
+    }
+
+    private static function lucide_arrow(string $direction): string
+    {
+        $paths = $direction === 'down'
+            ? '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>'
+            : '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>';
+        $name = $direction === 'down' ? 'arrow-down' : 'arrow-up';
+
+        return '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-' . esc_attr($name) . '" aria-hidden="true">' . $paths . '</svg>';
     }
 
     private static function location_field(WP_Post $post): void
@@ -1028,7 +1043,6 @@ class LTS_Editor
             'fylker' => $fylker,
             'services' => $services,
             'kommuner' => $kommuner,
-            'projects' => self::project_choices(),
             'i18n' => array(
                 'open' => __('Åpent', 'lokale-tjenestesider'),
                 'closed' => __('Stengt', 'lokale-tjenestesider'),
@@ -1057,7 +1071,12 @@ class LTS_Editor
                 'remove' => __('Fjern', 'lokale-tjenestesider'),
                 'references' => __('Referanseprosjekter', 'lokale-tjenestesider'),
                 'referenceHint' => __('Tom liste arver fylket. Utfylt liste erstatter den. Rekkefølgen er prioriteten, og resten fylles automatisk.', 'lokale-tjenestesider'),
-                'addProject' => __('Legg til prosjekt', 'lokale-tjenestesider'),
+                'addProject' => __('Legg til', 'lokale-tjenestesider'),
+                'searchLabel' => __('Søk etter prosjekt', 'lokale-tjenestesider'),
+                'searchProjects' => __('Søk etter tittel…', 'lokale-tjenestesider'),
+                'searchHint' => __('Skriv minst 2 tegn, eller velg fra listen.', 'lokale-tjenestesider'),
+                'noResults' => __('Ingen treff. Prøv et annet søkeord.', 'lokale-tjenestesider'),
+                'loadError' => __('Kunne ikke søke. Prøv igjen.', 'lokale-tjenestesider'),
                 'referenceUp' => __('Opp', 'lokale-tjenestesider'),
                 'referenceDown' => __('Ned', 'lokale-tjenestesider'),
                 'addKommune' => __('Legg til kommune', 'lokale-tjenestesider'),
@@ -1103,24 +1122,142 @@ class LTS_Editor
         return $out;
     }
 
+    public static function ajax_search_projects(): void
+    {
+        $post_id = isset($_GET['post_ID']) ? absint($_GET['post_ID']) : 0;
+        check_ajax_referer('lts_save_editor', 'lts_editor_nonce');
+
+        $post = get_post($post_id);
+        if (!$post instanceof WP_Post || !self::is_editor($post->post_type)) {
+            wp_send_json_error(array('message' => __('Ugyldig innlegg.', 'lokale-tjenestesider')), 400);
+        }
+        if (!current_user_can('edit_post', $post_id)) {
+            wp_send_json_error(array('message' => __('Du har ikke tilgang.', 'lokale-tjenestesider')), 403);
+        }
+
+        $term = isset($_GET['q']) ? sanitize_text_field(wp_unslash((string) $_GET['q'])) : '';
+        wp_send_json_success(array(
+            'items' => self::search_projects($term),
+        ));
+    }
+
     /**
-     * @return array<int, array{id: int, title: string}>
+     * @param int[] $ids
+     * @return array<int, array{id: int, title: string, subtitle: string}>
      */
-    private static function project_choices(): array
+    private static function project_items(array $ids): array
+    {
+        $ids = array_values(array_filter(array_map('intval', $ids)));
+        if ($ids === array() || !post_type_exists('featured_item')) {
+            return array();
+        }
+
+        $posts = get_posts(array(
+            'post_type' => 'featured_item',
+            'post_status' => array('publish', 'draft', 'pending', 'private'),
+            'post__in' => $ids,
+            'posts_per_page' => count($ids),
+            'orderby' => 'post__in',
+            'suppress_filters' => true,
+        ));
+        $found = array();
+        foreach ($posts as $project) {
+            if ($project instanceof WP_Post) {
+                $found[(int) $project->ID] = self::format_project($project);
+            }
+        }
+
+        $items = array();
+        foreach ($ids as $id) {
+            if (isset($found[$id])) {
+                $items[] = $found[$id];
+            }
+        }
+
+        return $items;
+    }
+
+    /**
+     * @return array<int, array{id: int, title: string, subtitle: string}>
+     */
+    private static function search_projects(string $term): array
     {
         if (!post_type_exists('featured_item')) {
             return array();
         }
 
-        $choices = array();
-        foreach (self::posts('featured_item') as $project) {
-            $choices[] = array(
-                'id' => (int) $project->ID,
-                'title' => get_the_title($project),
-            );
+        $args = array(
+            'post_type' => 'featured_item',
+            'post_status' => 'publish',
+            'no_found_rows' => true,
+            'suppress_filters' => true,
+            'update_post_meta_cache' => false,
+            'update_post_term_cache' => taxonomy_exists('pg_lokasjon'),
+        );
+        if (strlen($term) < 2) {
+            $args['posts_per_page'] = 8;
+            $args['orderby'] = 'date';
+            $args['order'] = 'DESC';
+        } else {
+            $args['posts_per_page'] = 20;
+            $args['s'] = $term;
+            $args['orderby'] = 'relevance';
         }
 
-        return $choices;
+        $query = new WP_Query($args);
+        $items = array();
+        foreach ($query->posts as $project) {
+            if ($project instanceof WP_Post) {
+                $items[] = self::format_project($project);
+            }
+        }
+
+        return $items;
+    }
+
+    /**
+     * @return array{id: int, title: string, subtitle: string}
+     */
+    private static function format_project(WP_Post $project): array
+    {
+        return array(
+            'id' => (int) $project->ID,
+            'title' => get_the_title($project),
+            'subtitle' => self::project_location_label($project),
+        );
+    }
+
+    private static function project_location_label(WP_Post $project): string
+    {
+        if (!taxonomy_exists('pg_lokasjon')) {
+            return '';
+        }
+        $terms = get_the_terms($project->ID, 'pg_lokasjon');
+        if (!is_array($terms) || $terms === array()) {
+            return '';
+        }
+
+        $term = null;
+        foreach ($terms as $candidate) {
+            if (!$candidate instanceof WP_Term) {
+                continue;
+            }
+            $term = $candidate;
+            if ((int) $candidate->parent > 0) {
+                break;
+            }
+        }
+        if (!$term instanceof WP_Term) {
+            return '';
+        }
+        if ((int) $term->parent > 0) {
+            $parent = get_term((int) $term->parent, 'pg_lokasjon');
+            if ($parent instanceof WP_Term) {
+                return $parent->name . ' – ' . $term->name;
+            }
+        }
+
+        return $term->name;
     }
 
     /**

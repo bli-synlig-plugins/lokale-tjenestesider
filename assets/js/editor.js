@@ -21,6 +21,7 @@
     var memory = null;
     var saving = false;
     var toastTimer = null;
+    var searchTimer = null;
     var frame = null;
 
     if (cfg.services) {
@@ -359,29 +360,57 @@
             meta: meta ? meta.value : '',
             layout: layout ? layout.getAttribute('href') || '' : '',
             note: note ? note.value : '',
-            references: readReferenceIds(row)
+            references: readReferences(row)
         };
     }
 
-    function readReferenceIds(row) {
-        var ids = [];
-        var selects = row.querySelectorAll('[data-lts-reference]');
-        for (var index = 0; index < selects.length; index++) {
-            if (selects[index].value && selects[index].value !== '0') {
-                ids.push(selects[index].value);
+    function readReferences(row) {
+        var items = [];
+        var rows = row.querySelectorAll('.lts-reference-row');
+        for (var index = 0; index < rows.length; index++) {
+            var field = rows[index].querySelector('[data-lts-reference]');
+            var id = field ? field.value : '';
+            if (!id || id === '0') {
+                continue;
             }
+            var titleNode = rows[index].querySelector('.lts-reference-title');
+            var subNode = rows[index].querySelector('.lts-reference-sub');
+            items.push({
+                id: id,
+                title: titleNode ? titleNode.textContent : '',
+                subtitle: subNode && !subNode.hidden ? subNode.textContent : ''
+            });
         }
-        return ids;
+        return items;
     }
 
     function nameReferenceRow(row, slug) {
-        var select = row.querySelector('[data-lts-reference]');
-        if (select) {
-            select.name = 'lts_reference_id[' + slug + '][]';
+        var field = row.querySelector('[data-lts-reference]');
+        if (field) {
+            field.name = 'lts_reference_id[' + slug + '][]';
         }
     }
 
-    function referenceNode(slug, id) {
+    function fillReferenceRow(row, item) {
+        var id = item && item.id ? String(item.id) : '0';
+        row.setAttribute('data-id', id);
+        var field = row.querySelector('[data-lts-reference]');
+        if (field) {
+            field.value = id;
+        }
+        var title = row.querySelector('.lts-reference-title');
+        if (title) {
+            title.textContent = item && item.title ? item.title : '';
+        }
+        var sub = row.querySelector('.lts-reference-sub');
+        if (sub) {
+            var subtitle = item && item.subtitle ? item.subtitle : '';
+            sub.textContent = subtitle;
+            sub.hidden = subtitle === '';
+        }
+    }
+
+    function referenceNode(slug, item) {
         var template = document.getElementById('lts-reference-template');
         if (!template || !template.content) {
             return null;
@@ -392,10 +421,7 @@
             return null;
         }
         nameReferenceRow(row, slug);
-        var select = row.querySelector('[data-lts-reference]');
-        if (select && id) {
-            select.value = String(id);
-        }
+        fillReferenceRow(row, item || {});
         return row;
     }
 
@@ -416,7 +442,139 @@
         }
     }
 
-    function appendReferences(fields, slug, ids) {
+    function linkedProjectIds(block) {
+        var ids = [];
+        if (!block) {
+            return ids;
+        }
+        var rows = block.querySelectorAll('.lts-reference-row[data-id]');
+        for (var index = 0; index < rows.length; index++) {
+            var id = rows[index].getAttribute('data-id') || '';
+            if (id && id !== '0') {
+                ids.push(id);
+            }
+        }
+        return ids;
+    }
+
+    function editorNonce() {
+        var field = root.querySelector('[name="lts_editor_nonce"]');
+        return field ? field.value : '';
+    }
+
+    function editorPostId() {
+        var field = document.getElementById('post_ID');
+        return field ? field.value : '';
+    }
+
+    function renderProjectResults(block, items) {
+        var results = block.querySelector('[data-lts-reference-results]');
+        if (!results) {
+            return;
+        }
+        results.innerHTML = '';
+        var taken = linkedProjectIds(block);
+        var visible = (items || []).filter(function (item) {
+            return taken.indexOf(String(item.id)) === -1;
+        });
+        if (!visible.length) {
+            results.innerHTML = '<div class="lts-reference-empty">' + cfg.i18n.noResults + '</div>';
+            results.hidden = false;
+            return;
+        }
+        visible.forEach(function (item) {
+            var row = document.createElement('div');
+            row.className = 'lts-reference-result';
+            var body = document.createElement('div');
+            body.className = 'lts-reference-result-body';
+            var title = document.createElement('span');
+            title.className = 'lts-reference-result-title';
+            title.textContent = item.title || '';
+            body.appendChild(title);
+            if (item.subtitle) {
+                var sub = document.createElement('span');
+                sub.className = 'lts-reference-result-sub';
+                sub.textContent = item.subtitle;
+                body.appendChild(sub);
+            }
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'lts-btn';
+            btn.setAttribute('data-lts-reference-add', '');
+            btn.textContent = cfg.i18n.addProject;
+            btn.addEventListener('click', function () {
+                addReference(block, item);
+            });
+            row.appendChild(body);
+            row.appendChild(btn);
+            results.appendChild(row);
+        });
+        results.hidden = false;
+    }
+
+    function scheduleProjectSearch(block) {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(function () {
+            runProjectSearch(block);
+        }, 250);
+    }
+
+    function runProjectSearch(block) {
+        if (!block || !window.ajaxurl) {
+            return;
+        }
+        var search = block.querySelector('[data-lts-reference-search]');
+        var hint = block.querySelector('[data-lts-reference-hint]');
+        var results = block.querySelector('[data-lts-reference-results]');
+        var q = search ? search.value.trim() : '';
+        if (hint) {
+            hint.hidden = q.length >= 2;
+        }
+        var params = new URLSearchParams();
+        params.set('action', 'lts_search_projects');
+        params.set('lts_editor_nonce', editorNonce());
+        params.set('post_ID', editorPostId());
+        params.set('q', q);
+        window.fetch(window.ajaxurl + '?' + params.toString(), {
+            credentials: 'same-origin'
+        }).then(function (response) {
+            return response.json();
+        }).then(function (json) {
+            var items = json && json.success && json.data && json.data.items ? json.data.items : [];
+            renderProjectResults(block, items);
+        }).catch(function () {
+            if (!results) {
+                return;
+            }
+            results.innerHTML = '<div class="lts-reference-empty">' + cfg.i18n.loadError + '</div>';
+            results.hidden = false;
+        });
+    }
+
+    function addReference(block, item) {
+        if (!block || !item || !item.id) {
+            return;
+        }
+        if (linkedProjectIds(block).indexOf(String(item.id)) !== -1) {
+            return;
+        }
+        var list = block.querySelector('.lts-reference-list');
+        var slug = block.getAttribute('data-slug') || '';
+        var row = referenceNode(slug, item);
+        if (!list || !row) {
+            return;
+        }
+        list.appendChild(row);
+        syncReferenceList(list);
+        var search = block.querySelector('[data-lts-reference-search]');
+        if (search) {
+            search.value = '';
+        }
+        runProjectSearch(block);
+        mark();
+    }
+
+    function appendReferences(fields, slug, items) {
         var template = document.getElementById('lts-reference-template');
         if (!template || !template.content) {
             return;
@@ -432,24 +590,42 @@
         hint.textContent = cfg.i18n.referenceHint;
         var list = document.createElement('div');
         list.className = 'lts-reference-list';
-        var chosen = ids || [];
+        var chosen = items || [];
         for (var index = 0; index < chosen.length; index++) {
-            var row = referenceNode(slug, chosen[index]);
+            var item = typeof chosen[index] === 'object' ? chosen[index] : { id: chosen[index] };
+            var row = referenceNode(slug, item);
             if (row) {
                 list.appendChild(row);
             }
         }
-        var add = document.createElement('button');
-        add.type = 'button';
-        add.className = 'lts-btn';
-        add.setAttribute('data-lts-add-reference', '');
-        add.textContent = cfg.i18n.addProject;
+        var searchLabel = document.createElement('label');
+        searchLabel.className = 'lts-field';
+        var searchTitle = document.createElement('span');
+        searchTitle.textContent = cfg.i18n.searchLabel || '';
+        var search = document.createElement('input');
+        search.type = 'search';
+        search.setAttribute('data-lts-reference-search', '');
+        search.placeholder = cfg.i18n.searchProjects || '';
+        search.autocomplete = 'off';
+        var searchHint = document.createElement('span');
+        searchHint.className = 'lts-h';
+        searchHint.setAttribute('data-lts-reference-hint', '');
+        searchHint.textContent = cfg.i18n.searchHint || '';
+        searchLabel.appendChild(searchTitle);
+        searchLabel.appendChild(search);
+        searchLabel.appendChild(searchHint);
+        var results = document.createElement('div');
+        results.className = 'lts-reference-results';
+        results.setAttribute('data-lts-reference-results', '');
+        results.hidden = true;
         block.appendChild(title);
         block.appendChild(hint);
         block.appendChild(list);
-        block.appendChild(add);
+        block.appendChild(searchLabel);
+        block.appendChild(results);
         fields.appendChild(block);
         syncReferenceList(list);
+        runProjectSearch(block);
     }
 
     function rememberServices() {
@@ -1057,7 +1233,7 @@
             return;
         }
         fields.hidden = mode.value === 'uten';
-        entry.hidden = mode.value !== 'basert';
+        entry.hidden = mode.value === 'uten';
     }
 
     function fillPeopleEntry() {
@@ -1100,6 +1276,10 @@
     }
 
     function changed(event) {
+        if (event.target && event.target.getAttribute && event.target.getAttribute('data-lts-reference-search') !== null) {
+            scheduleProjectSearch(event.target.closest('.lts-references'));
+            return;
+        }
         if (event.target && event.target.id === 'lts_fylke_id') {
             onFylkeChange();
             return;
@@ -1200,20 +1380,6 @@
             return;
         }
 
-        var addReference = event.target.closest('[data-lts-add-reference]');
-        if (addReference) {
-            var referenceBlock = addReference.closest('.lts-references');
-            var referenceList = referenceBlock ? referenceBlock.querySelector('.lts-reference-list') : null;
-            var referenceSlug = referenceBlock ? referenceBlock.getAttribute('data-slug') || '' : '';
-            var referenceRow = referenceSlug ? referenceNode(referenceSlug, '') : null;
-            if (referenceList && referenceRow) {
-                referenceList.appendChild(referenceRow);
-                syncReferenceList(referenceList);
-            }
-            window.setTimeout(mark, 0);
-            return;
-        }
-
         var referenceUp = event.target.closest('[data-lts-reference-up]');
         if (referenceUp) {
             var upRow = referenceUp.closest('.lts-reference-row');
@@ -1242,9 +1408,11 @@
         if (removeReference) {
             var removedReference = removeReference.closest('.lts-reference-row');
             var removedList = removedReference ? removedReference.closest('.lts-reference-list') : null;
+            var removedBlock = removedReference ? removedReference.closest('.lts-references') : null;
             if (removedReference) {
                 removedReference.remove();
                 syncReferenceList(removedList);
+                runProjectSearch(removedBlock);
             }
             window.setTimeout(mark, 0);
         }
@@ -1348,6 +1516,10 @@
     var referenceLists = root.querySelectorAll('.lts-reference-list');
     for (var referenceIndex = 0; referenceIndex < referenceLists.length; referenceIndex++) {
         syncReferenceList(referenceLists[referenceIndex]);
+    }
+    var referenceBlocks = root.querySelectorAll('.lts-references');
+    for (var searchIndex = 0; searchIndex < referenceBlocks.length; searchIndex++) {
+        runProjectSearch(referenceBlocks[searchIndex]);
     }
 
     lockFromMode();

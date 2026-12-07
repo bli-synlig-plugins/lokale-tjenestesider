@@ -2,7 +2,7 @@
 
 Lokale landingssider for tjenester og kommuner. Fylke, kommune, tjeneste og lokal side er egne innholdstyper. Med overordnet sti `tjenester` blir adressene `/tjenester/spyling/` og `/tjenester/spyling/fredrikstad/`. Uten sti er de `/spyling/` og `/spyling/fredrikstad/`.
 
-**Versjon:** 1.1.0  
+**Versjon:** 1.2.0  
 **Forfatter:** Benjamin Pedersen  
 **Dokumentasjon:** [kodekassa.no/plugins/lokale-tjenestesider](https://kodekassa.no/plugins/lokale-tjenestesider)
 
