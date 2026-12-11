@@ -690,13 +690,13 @@ class LTS_Element_Kommune
 
         if ($filter['mode'] === 'med') {
             $source = 'employee:' . $field;
+            $key = str_replace('-', '_', sanitize_key(str_replace(':', '-', $source)));
             $attrs = ' show_filters="true" filter_1_source="' . $source . '"';
             if ($filter['value'] !== '') {
-                $key = str_replace('-', '_', sanitize_key(str_replace(':', '-', $source)));
                 $attrs .= ' filter_1_default_' . $key . '="' . $filter['value'] . '"';
             }
 
-            return $attrs;
+            return $attrs . self::people_button_attrs($filter, $key);
         }
         if ($filter['value'] === '') {
             return '';
@@ -706,6 +706,64 @@ class LTS_Element_Kommune
         $attr = sanitize_key(str_replace(':', '-', $source));
 
         return ' query_2_key="' . $source . '" query_2_compare="is" query_2_value_' . $attr . '="' . $filter['value'] . '"';
+    }
+
+    /**
+     * Which choices Store Locator shows as own buttons, which go inside the Andre button, and the Vis alle button.
+     * A tjeneste saved before this setting existed has no layout and keeps the Store Locator defaults.
+     *
+     * @param array{mode: string, field: string, value: string, layout: array<string, string>, show_all: bool, other_label: string} $filter
+     */
+    private static function people_button_attrs(array $filter, string $key): string
+    {
+        if ($filter['layout'] === array()) {
+            return '';
+        }
+
+        $options = array();
+        foreach (LTS_Repository::people_field_choices() as $row) {
+            if ($row['key'] === $filter['field']) {
+                $options = $row['options'];
+                break;
+            }
+        }
+        if ($options === array()) {
+            return '';
+        }
+
+        $buttons = array();
+        $other = array();
+        foreach ($options as $option) {
+            $slug = sanitize_title($option['slug']);
+            if ($slug === '') {
+                continue;
+            }
+            $state = isset($filter['layout'][$slug]) ? $filter['layout'][$slug] : 'button';
+            if ($state === 'button') {
+                $buttons[] = $slug;
+            } elseif ($state === 'other') {
+                $other[] = $slug;
+            }
+        }
+
+        $visible = $buttons;
+        if ($filter['show_all']) {
+            array_unshift($visible, '__all__');
+        }
+        if ($visible === array()) {
+            // An empty list means every choice in Store Locator, so name one that never matches.
+            $visible[] = '__none__';
+        }
+        $attrs = ' filter_1_visible_' . $key . '="' . implode(',', $visible) . '"';
+        if ($other !== array()) {
+            $label = $filter['other_label'] !== '' ? $filter['other_label'] : __('Andre henvendelser', 'lokale-tjenestesider');
+            $label = trim(str_replace(array('"', '[', ']'), '', $label));
+            $attrs .= ' filter_1_other="true"';
+            $attrs .= ' filter_1_other_label="' . esc_attr($label) . '"';
+            $attrs .= ' filter_1_other_values_' . $key . '="' . implode(',', $other) . '"';
+        }
+
+        return $attrs;
     }
 
     /**

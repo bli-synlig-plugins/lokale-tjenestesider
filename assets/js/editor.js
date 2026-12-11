@@ -1234,6 +1234,66 @@
         }
         fields.hidden = mode.value === 'uten';
         entry.hidden = mode.value === 'uten';
+        var buttons = document.getElementById('lts-people-buttons');
+        if (buttons) {
+            buttons.hidden = mode.value !== 'med';
+        }
+    }
+
+    function peopleStates() {
+        var node = document.getElementById('lts-people-states');
+        if (!node) {
+            return {};
+        }
+        try {
+            return JSON.parse(node.textContent || '{}') || {};
+        } catch (error) {
+            return {};
+        }
+    }
+
+    function fillPeopleLayout() {
+        var type = document.getElementById('lts-people-field');
+        var body = document.getElementById('lts-people-layout');
+        if (!type || !body) {
+            return;
+        }
+        var options = [];
+        var choices = peopleChoices();
+        for (var index = 0; index < choices.length; index++) {
+            if (choices[index].key === type.value) {
+                options = choices[index].options || [];
+                break;
+            }
+        }
+        var states = peopleStates();
+        while (body.firstChild) {
+            body.removeChild(body.firstChild);
+        }
+        for (var optionIndex = 0; optionIndex < options.length; optionIndex++) {
+            var row = document.createElement('tr');
+            var head = document.createElement('th');
+            head.scope = 'row';
+            head.textContent = options[optionIndex].label;
+            var cell = document.createElement('td');
+            var select = document.createElement('select');
+            select.name = 'lts_people_layout[' + options[optionIndex].slug + ']';
+            select.setAttribute('aria-label', options[optionIndex].label);
+            for (var state in states) {
+                if (!Object.prototype.hasOwnProperty.call(states, state)) {
+                    continue;
+                }
+                var option = document.createElement('option');
+                option.value = state;
+                option.textContent = states[state];
+                select.appendChild(option);
+            }
+            select.value = 'button';
+            cell.appendChild(select);
+            row.appendChild(head);
+            row.appendChild(cell);
+            body.appendChild(row);
+        }
     }
 
     function fillPeopleEntry() {
@@ -1289,6 +1349,7 @@
         }
         if (event.target && event.target.id === 'lts-people-field') {
             fillPeopleEntry();
+            fillPeopleLayout();
         }
         if (event.target && event.target.getAttribute && event.target.getAttribute('data-lts-block') !== null) {
             var blockRow = event.target.closest('.lts-block-row');

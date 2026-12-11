@@ -1747,3 +1747,29 @@ body.lts-screen-editor #wpbody-content .lts-faq-add:focus {
     color: var(--lts-acc);
     background: #fff;
 }
+
+.lts-people-layout {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.lts-people-layout th,
+.lts-people-layout td {
+    padding: 6px 0;
+    border-bottom: 1px solid var(--lts-line, #e2e5ec);
+    text-align: left;
+    vertical-align: middle;
+}
+
+.lts-people-layout th {
+    padding-right: 12px;
+    font-weight: 500;
+}
+
+.lts-people-layout td {
+    width: 11rem;
+}
+
+.lts-people-layout select {
+    width: 100%;
+}
