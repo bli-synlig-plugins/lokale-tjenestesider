@@ -696,7 +696,7 @@ class LTS_Element_Kommune
                 $attrs .= ' filter_1_default_' . $key . '="' . $filter['value'] . '"';
             }
 
-            return $attrs . self::people_button_attrs($filter, $key);
+            return $attrs . self::people_button_attrs($filter, $key) . self::people_all_attrs($filter);
         }
         if ($filter['value'] === '') {
             return '';
@@ -764,6 +764,38 @@ class LTS_Element_Kommune
         }
 
         return $attrs;
+    }
+
+    /**
+     * Vis alle in Store Locator shows every listed person, so the list itself is limited to the chosen categories.
+     *
+     * @param array{field: string, all_excluded: string[]} $filter
+     */
+    private static function people_all_attrs(array $filter): string
+    {
+        if ($filter['all_excluded'] === array()) {
+            return '';
+        }
+
+        $included = array();
+        foreach (LTS_Repository::people_field_choices() as $row) {
+            if ($row['key'] !== $filter['field']) {
+                continue;
+            }
+            foreach ($row['options'] as $option) {
+                if (!in_array($option['slug'], $filter['all_excluded'], true)) {
+                    $included[] = $option['slug'];
+                }
+            }
+        }
+        if ($included === array()) {
+            return '';
+        }
+
+        $source = 'employee:' . $filter['field'];
+        $attr = sanitize_key(str_replace(':', '-', $source));
+
+        return ' query_2_key="' . $source . '" query_2_compare="is" query_2_value_' . $attr . '="' . implode(',', $included) . '"';
     }
 
     /**

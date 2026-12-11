@@ -1052,6 +1052,7 @@ class LTS_Meta
                 $saved['layout'] = $previous['layout'];
                 $saved['show_all'] = $previous['show_all'];
                 $saved['other_label'] = $previous['other_label'];
+                $saved['all_excluded'] = $previous['all_excluded'];
             }
 
             return $saved;
@@ -1060,8 +1061,15 @@ class LTS_Meta
         $posted = isset($_POST['lts_people_layout']) && is_array($_POST['lts_people_layout'])
             ? wp_unslash($_POST['lts_people_layout'])
             : array();
+        $in_all = isset($_POST['lts_people_all']) && is_array($_POST['lts_people_all'])
+            ? wp_unslash($_POST['lts_people_all'])
+            : array();
+        $excluded = array();
         $layout = array();
         foreach ($known['options'] as $option) {
+            if (empty($in_all[$option['slug']])) {
+                $excluded[] = $option['slug'];
+            }
             $state = isset($posted[$option['slug']]) ? sanitize_key((string) $posted[$option['slug']]) : 'button';
             if (!in_array($state, LTS_Repository::PEOPLE_STATES, true)) {
                 $state = 'button';
@@ -1069,6 +1077,7 @@ class LTS_Meta
             $layout[$option['slug']] = $state;
         }
         $saved['layout'] = $layout;
+        $saved['all_excluded'] = $excluded;
         $saved['show_all'] = isset($_POST['lts_people_show_all']);
         $saved['other_label'] = isset($_POST['lts_people_other_label'])
             ? sanitize_text_field(wp_unslash((string) $_POST['lts_people_other_label']))

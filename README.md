@@ -2,7 +2,7 @@
 
 Lokale landingssider for tjenester og kommuner. Fylke, kommune, tjeneste og lokal side er egne innholdstyper. Med overordnet sti `tjenester` blir adressene `/tjenester/spyling/` og `/tjenester/spyling/fredrikstad/`. Uten sti er de `/spyling/` og `/spyling/fredrikstad/`.
 
-**Versjon:** 1.3.0  
+**Versjon:** 1.4.0  
 **Forfatter:** Benjamin Pedersen  
 **Dokumentasjon:** [kodekassa.no/plugins/lokale-tjenestesider](https://kodekassa.no/plugins/lokale-tjenestesider)
 
@@ -41,7 +41,7 @@ På tjeneste og lokal side: Tjenestenavn, Tjenesteintro, Kommuneliste, Lokal tek
 
 Referanser hentes fra Prosjektgalleri. Tjenesten kobles til tjenestetermen, og fylke og kommune til lokasjon. Valgte prosjekter kommer først. En fylt liste på kommunen erstatter fylkets liste. Deretter fylles det på fra kommune og tjeneste, fylke og tjeneste, tjeneste alene, kommunens lokasjon og fylkets lokasjon.
 
-Kontaktpersoner henter listen fra Store Locator og viser bare personene i fylket. Under **Kontaktpersoner** på tjenesten velger du om listen skal filtreres. Med **Vis alle med filter** bestemmer du for hvert valg om det blir en egen knapp, havner under Andre-knappen bakerst eller skjules. Du kan også slå av Vis alle-knappen og endre teksten på Andre-knappen. Standardteksten er «Andre henvendelser». Krever Store Locator 0.12.0.
+Kontaktpersoner henter listen fra Store Locator og viser bare personene i fylket. Under **Kontaktpersoner** på tjenesten velger du om listen skal filtreres. Med **Vis alle med filter** bestemmer du for hvert valg om det blir en egen knapp, havner under Andre-knappen bakerst eller skjules. Du kan også slå av Vis alle-knappen og endre teksten på Andre-knappen. Standardteksten er «Andre henvendelser». Med i Vis alle bestemmer hvilke kategorier listen og Vis alle-knappen viser. Krever Store Locator 0.12.0.
 
 Samme kommuneelement leser kommunen direkte på en kommunepost, og via relasjonen på en lokal side. Tom layout bruker et standardoppsett av kortkodene. Lagrer du innhold på én side, gjelder det bare den siden.
 

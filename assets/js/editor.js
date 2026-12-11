@@ -1290,8 +1290,18 @@
             }
             select.value = 'button';
             cell.appendChild(select);
+            var allCell = document.createElement('td');
+            allCell.className = 'lts-people-all';
+            var check = document.createElement('input');
+            check.type = 'checkbox';
+            check.name = 'lts_people_all[' + options[optionIndex].slug + ']';
+            check.value = '1';
+            check.checked = true;
+            check.setAttribute('aria-label', options[optionIndex].label);
+            allCell.appendChild(check);
             row.appendChild(head);
             row.appendChild(cell);
+            row.appendChild(allCell);
             body.appendChild(row);
         }
     }
