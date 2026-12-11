@@ -768,7 +768,12 @@ class LTS_Repository
     }
 
     /**
-     * @return array{mode: string, field: string, value: string}
+     * Layout states for one choice in the filter: own button, inside the Andre button, or hidden.
+     */
+    public const PEOPLE_STATES = array('button', 'other', 'hidden');
+
+    /**
+     * @return array{mode: string, field: string, value: string, layout: array<string, string>, show_all: bool, other_label: string}
      */
     public static function people_filter(?WP_Post $tjeneste): array
     {
@@ -776,6 +781,9 @@ class LTS_Repository
             'mode' => 'uten',
             'field' => '',
             'value' => '',
+            'layout' => array(),
+            'show_all' => true,
+            'other_label' => '',
         );
         if (!$tjeneste instanceof WP_Post) {
             return $empty;
@@ -791,10 +799,24 @@ class LTS_Repository
             $mode = 'uten';
         }
 
+        $layout = array();
+        if (isset($stored['layout']) && is_array($stored['layout'])) {
+            foreach ($stored['layout'] as $slug => $state) {
+                $slug = sanitize_title((string) $slug);
+                $state = sanitize_key((string) $state);
+                if ($slug !== '' && in_array($state, self::PEOPLE_STATES, true)) {
+                    $layout[$slug] = $state;
+                }
+            }
+        }
+
         return array(
             'mode' => $mode,
             'field' => isset($stored['field']) ? sanitize_key((string) $stored['field']) : '',
             'value' => isset($stored['value']) ? sanitize_title((string) $stored['value']) : '',
+            'layout' => $layout,
+            'show_all' => !isset($stored['show_all']) || !empty($stored['show_all']),
+            'other_label' => isset($stored['other_label']) ? sanitize_text_field((string) $stored['other_label']) : '',
         );
     }
 

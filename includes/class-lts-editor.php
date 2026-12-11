@@ -425,7 +425,52 @@ class LTS_Editor
                 echo '<option value="' . esc_attr($option['slug']) . '" ' . selected($settings['value'], $option['slug'], false) . '>' . esc_html($option['label']) . '</option>';
             }
         }
-        echo '</select></label></div></div>';
+        echo '</select>';
+        echo '<span class="lts-h">' . esc_html__('Med filter blir oppføringen forhåndsmerket. Ligger den under Andre eller er skjult, blir ingenting forhåndsmerket.', 'lokale-tjenestesider') . '</span></label></div>';
+
+        $options = array();
+        foreach ($fields as $field) {
+            if ($field['key'] === $selected) {
+                $options = $field['options'];
+                break;
+            }
+        }
+        $layout = $settings['field'] === $selected ? $settings['layout'] : array();
+        $states = array(
+            'button' => __('Egen knapp', 'lokale-tjenestesider'),
+            'other' => __('Under Andre', 'lokale-tjenestesider'),
+            'hidden' => __('Skjul', 'lokale-tjenestesider'),
+        );
+
+        echo '<div id="lts-people-buttons"' . ($mode === 'med' ? '' : ' hidden') . '>';
+        echo '<input type="hidden" name="lts_people_layout_present" value="1">';
+        echo '<div class="lts-field"><span>' . esc_html__('Filterknapper', 'lokale-tjenestesider') . '</span>';
+        echo '<span class="lts-h">' . esc_html__('Velg hvilke valg som blir egne knapper, og hvilke som samles i Andre-knappen bakerst.', 'lokale-tjenestesider') . '</span>';
+        echo '<table class="lts-people-layout"><tbody id="lts-people-layout">';
+        foreach ($options as $option) {
+            $state = isset($layout[$option['slug']]) ? $layout[$option['slug']] : 'button';
+            echo '<tr><th scope="row">' . esc_html($option['label']) . '</th><td>';
+            echo '<select name="lts_people_layout[' . esc_attr($option['slug']) . ']" aria-label="' . esc_attr($option['label']) . '">';
+            foreach ($states as $value => $label) {
+                echo '<option value="' . esc_attr($value) . '" ' . selected($state, $value, false) . '>' . esc_html($label) . '</option>';
+            }
+            echo '</select></td></tr>';
+        }
+        echo '</tbody></table></div>';
+
+        echo '<div class="lts-switch-row">';
+        echo '<label class="lts-switch"><input type="checkbox" name="lts_people_show_all" value="1" ' . checked($settings['show_all'], true, false) . '><span></span></label>';
+        echo '<span><strong>' . esc_html__('Vis alle-knapp', 'lokale-tjenestesider') . '</strong>';
+        echo '<span class="lts-h">' . esc_html__('Første knapp, som viser alle kontaktpersonene i fylket.', 'lokale-tjenestesider') . '</span></span>';
+        echo '</div>';
+
+        echo '<label class="lts-field" for="lts-people-other-label"><span>' . esc_html__('Tekst på Andre-knappen', 'lokale-tjenestesider') . '</span>';
+        echo '<input type="text" id="lts-people-other-label" name="lts_people_other_label" value="' . esc_attr($settings['other_label']) . '" placeholder="' . esc_attr__('Andre henvendelser', 'lokale-tjenestesider') . '">';
+        echo '<span class="lts-h">' . esc_html__('Knappen vises bare når minst ett valg står på Under Andre.', 'lokale-tjenestesider') . '</span></label>';
+        echo '</div>';
+
+        echo '</div>';
+        echo '<script type="application/json" id="lts-people-states">' . wp_json_encode($states, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . '</script>';
         echo '<script type="application/json" id="lts-people-choices">' . wp_json_encode($fields, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . '</script>';
     }
 

@@ -200,7 +200,7 @@ class LTS_Meta
             LTS_Rewrite::flush_rules();
         }
         if (isset($_POST['lts_people_present'])) {
-            update_post_meta($post_id, LTS_META_PEOPLE, self::people_from_post());
+            update_post_meta($post_id, LTS_META_PEOPLE, self::people_from_post($post_id));
         }
         if (isset($_POST['lts_pg_tjeneste_present'])) {
             update_post_meta($post_id, LTS_META_PG_TJENESTE, self::project_service_from_post());
@@ -1007,9 +1007,9 @@ class LTS_Meta
     }
 
     /**
-     * @return array{mode: string, field: string, value: string}
+     * @return array{mode: string, field: string, value: string, layout?: array<string, string>, show_all?: bool, other_label?: string}
      */
-    private static function people_from_post(): array
+    private static function people_from_post(int $post_id): array
     {
         $mode = isset($_POST['lts_people_mode']) ? sanitize_key(wp_unslash((string) $_POST['lts_people_mode'])) : 'uten';
         if (!in_array($mode, array('uten', 'basert', 'med'), true)) {
@@ -1041,11 +1041,40 @@ class LTS_Meta
             }
         }
 
-        return array(
+        $saved = array(
             'mode' => $mode,
             'field' => $field,
             'value' => $kept,
         );
+        if (!isset($_POST['lts_people_layout_present'])) {
+            $previous = LTS_Repository::people_filter(get_post($post_id));
+            if ($previous['field'] === $field) {
+                $saved['layout'] = $previous['layout'];
+                $saved['show_all'] = $previous['show_all'];
+                $saved['other_label'] = $previous['other_label'];
+            }
+
+            return $saved;
+        }
+
+        $posted = isset($_POST['lts_people_layout']) && is_array($_POST['lts_people_layout'])
+            ? wp_unslash($_POST['lts_people_layout'])
+            : array();
+        $layout = array();
+        foreach ($known['options'] as $option) {
+            $state = isset($posted[$option['slug']]) ? sanitize_key((string) $posted[$option['slug']]) : 'button';
+            if (!in_array($state, LTS_Repository::PEOPLE_STATES, true)) {
+                $state = 'button';
+            }
+            $layout[$option['slug']] = $state;
+        }
+        $saved['layout'] = $layout;
+        $saved['show_all'] = isset($_POST['lts_people_show_all']);
+        $saved['other_label'] = isset($_POST['lts_people_other_label'])
+            ? sanitize_text_field(wp_unslash((string) $_POST['lts_people_other_label']))
+            : '';
+
+        return $saved;
     }
 
     private static function posted_text(string $key): string
