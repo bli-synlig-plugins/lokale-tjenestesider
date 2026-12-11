@@ -773,7 +773,7 @@ class LTS_Repository
     public const PEOPLE_STATES = array('button', 'other', 'hidden');
 
     /**
-     * @return array{mode: string, field: string, value: string, layout: array<string, string>, show_all: bool, other_label: string}
+     * @return array{mode: string, field: string, value: string, layout: array<string, string>, show_all: bool, other_label: string, all_excluded: string[]}
      */
     public static function people_filter(?WP_Post $tjeneste): array
     {
@@ -784,6 +784,7 @@ class LTS_Repository
             'layout' => array(),
             'show_all' => true,
             'other_label' => '',
+            'all_excluded' => array(),
         );
         if (!$tjeneste instanceof WP_Post) {
             return $empty;
@@ -810,6 +811,16 @@ class LTS_Repository
             }
         }
 
+        $excluded = array();
+        if (isset($stored['all_excluded']) && is_array($stored['all_excluded'])) {
+            foreach ($stored['all_excluded'] as $slug) {
+                $slug = sanitize_title((string) $slug);
+                if ($slug !== '' && !in_array($slug, $excluded, true)) {
+                    $excluded[] = $slug;
+                }
+            }
+        }
+
         return array(
             'mode' => $mode,
             'field' => isset($stored['field']) ? sanitize_key((string) $stored['field']) : '',
@@ -817,6 +828,7 @@ class LTS_Repository
             'layout' => $layout,
             'show_all' => !isset($stored['show_all']) || !empty($stored['show_all']),
             'other_label' => isset($stored['other_label']) ? sanitize_text_field((string) $stored['other_label']) : '',
+            'all_excluded' => $excluded,
         );
     }
 

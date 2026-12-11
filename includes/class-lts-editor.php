@@ -436,6 +436,7 @@ class LTS_Editor
             }
         }
         $layout = $settings['field'] === $selected ? $settings['layout'] : array();
+        $excluded = $settings['field'] === $selected ? $settings['all_excluded'] : array();
         $states = array(
             'button' => __('Egen knapp', 'lokale-tjenestesider'),
             'other' => __('Under Andre', 'lokale-tjenestesider'),
@@ -445,8 +446,8 @@ class LTS_Editor
         echo '<div id="lts-people-buttons"' . ($mode === 'med' ? '' : ' hidden') . '>';
         echo '<input type="hidden" name="lts_people_layout_present" value="1">';
         echo '<div class="lts-field"><span>' . esc_html__('Filterknapper', 'lokale-tjenestesider') . '</span>';
-        echo '<span class="lts-h">' . esc_html__('Velg hvilke valg som blir egne knapper, og hvilke som samles i Andre-knappen bakerst.', 'lokale-tjenestesider') . '</span>';
-        echo '<table class="lts-people-layout"><tbody id="lts-people-layout">';
+        echo '<span class="lts-h">' . esc_html__('Velg hvilke valg som blir egne knapper, og hvilke som samles i Andre-knappen bakerst. Med i Vis alle bestemmer hvilke kategorier listen viser. Kontaktpersoner som bare har kategorier uten hake, vises ikke.', 'lokale-tjenestesider') . '</span>';
+        echo '<table class="lts-people-layout"><thead><tr><th scope="col">' . esc_html__('Valg', 'lokale-tjenestesider') . '</th><th scope="col">' . esc_html__('Knapp', 'lokale-tjenestesider') . '</th><th scope="col" class="lts-people-all">' . esc_html__('Med i Vis alle', 'lokale-tjenestesider') . '</th></tr></thead><tbody id="lts-people-layout">';
         foreach ($options as $option) {
             $state = isset($layout[$option['slug']]) ? $layout[$option['slug']] : 'button';
             echo '<tr><th scope="row">' . esc_html($option['label']) . '</th><td>';
@@ -454,14 +455,15 @@ class LTS_Editor
             foreach ($states as $value => $label) {
                 echo '<option value="' . esc_attr($value) . '" ' . selected($state, $value, false) . '>' . esc_html($label) . '</option>';
             }
-            echo '</select></td></tr>';
+            echo '</select></td>';
+            echo '<td class="lts-people-all"><input type="checkbox" name="lts_people_all[' . esc_attr($option['slug']) . ']" value="1" aria-label="' . esc_attr(sprintf(__('%s med i Vis alle', 'lokale-tjenestesider'), $option['label'])) . '" ' . checked(!in_array($option['slug'], $excluded, true), true, false) . '></td></tr>';
         }
         echo '</tbody></table></div>';
 
         echo '<div class="lts-switch-row">';
         echo '<label class="lts-switch"><input type="checkbox" name="lts_people_show_all" value="1" ' . checked($settings['show_all'], true, false) . '><span></span></label>';
         echo '<span><strong>' . esc_html__('Vis alle-knapp', 'lokale-tjenestesider') . '</strong>';
-        echo '<span class="lts-h">' . esc_html__('Første knapp, som viser alle kontaktpersonene i fylket.', 'lokale-tjenestesider') . '</span></span>';
+        echo '<span class="lts-h">' . esc_html__('Første knapp, som viser kontaktpersonene i fylket med kategoriene som er huket av under Med i Vis alle.', 'lokale-tjenestesider') . '</span></span>';
         echo '</div>';
 
         echo '<label class="lts-field" for="lts-people-other-label"><span>' . esc_html__('Tekst på Andre-knappen', 'lokale-tjenestesider') . '</span>';

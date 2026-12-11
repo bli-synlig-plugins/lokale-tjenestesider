@@ -1773,3 +1773,14 @@ body.lts-screen-editor #wpbody-content .lts-faq-add:focus {
 .lts-people-layout select {
     width: 100%;
 }
+
+.lts-people-layout thead th {
+    color: var(--lts-mute, #6a7183);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.lts-people-layout .lts-people-all {
+    width: 7rem;
+    text-align: center;
+}
